@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garden worm</title>
+<meta name="claude:search" content="A browser game where a pink worm crawls around a garden grid eating strawberries and growing longer, without hitting the hedge, rocks or its own body. Golden berries give a timed bonus, and a burrow opens as the way to the next garden. It has four gardens, three lives, sound effects, and keyboard or swipe controls.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Grandstander:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#6b3f24,#2b180d);--panel:light-dark(#512d17,#44291a);--ink:#fff8ea;--soft:#f3d9bd;--acc:#ffd24a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.55 Grandstander,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0 0 4px}
+h2{font-size:22px;line-height:1.2;margin:0 0 8px}
+p{margin:0 0 16px;max-width:62ch}
+.sub{color:var(--soft)}
+.wrap{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.cab{width:min(100%,max(290px,calc((100svh - 130px)*.78)));background:var(--panel);border-radius:22px;padding:10px;box-shadow:0 14px 34px #0006}
+canvas{display:block;width:100%;aspect-ratio:480/592;border-radius:14px;background:#8fce5a;touch-action:none;cursor:pointer}
+.btns{display:flex;gap:10px;margin-top:10px}
+button{flex:1;min-height:46px;font:800 16px Grandstander,sans-serif;border:0;border-radius:12px;background:#ffffff22;color:#fff;cursor:pointer}
+#btnGo{background:var(--acc);color:#3d2600}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.notes{flex:1 1 290px}
+ul{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:8px}
+li{background:var(--panel);border-radius:12px;padding:9px 14px}
+li b{color:var(--acc)}
+kbd{background:#0004;border-radius:6px;padding:1px 7px;font:inherit}
+</style>
+</head>
+<body>
+<main>
+  <h1>Garden worm</h1>
+  <p class="sub">Eat, grow, and reach the burrow without bumping into anything.</p>
+  <div class="wrap">
+    <div class="cab">
+      <canvas id="game" width="480" height="592" aria-label="Game screen"></canvas>
+      <div class="btns">
+        <button id="btnGo">Start</button>
+        <button id="btnPause">Pause</button>
+        <button id="btnMute">Sound: on</button>
+      </div>
+    </div>
+    <div class="notes">
+      <h2>How to play</h2>
+      <p>Turn with the arrow keys or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, or swipe on the garden. <kbd>Space</kbd> starts, <kbd>P</kbd> pauses and <kbd>M</kbd> switches the sound. The worm never stops, so think one turn ahead.</p>
+      <h2>In the garden</h2>
+      <ul>
+        <li><b>Strawberry:</b> 10 points, and you grow longer</li>
+        <li><b>Golden berry:</b> 50 points without growing, but it vanishes after 7 seconds</li>
+        <li><b>Burrow:</b> opens after 8 strawberries and leads to the next garden</li>
+      </ul>
+      <p>Once the burrow is open you can leave, or stay and eat more for extra points. The longer you are, the harder it is to turn around.</p>
+    </div>
+  </div>
+</main>
+
+<script>
+{
+// =====================================================================
+// 1. SETUP: the grid and the data that describes the game world
+// =====================================================================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const CELL = 32;              // one square of the garden, in pixels
+const COLS = 15, ROWS = 17;   // the garden's size, in squares
+const HUD = 48;               // height of the score bar above the garden
+const W = canvas.width, H = canvas.height;
+
+const FRUITS_TO_OPEN = 8;     // strawberries needed to open the burrow
+const GOLD_SECONDS = 7;       // how long a golden berry stays
+
+const DIRECTIONS = {          // how each direction changes col and row
+  up:    { col: 0, row: -1 },
+  down:  { col: 0, row: 1 },
+  left:  { col: -1, row: 0 },
+  right: { col: 1, row: 0 }
+};
+const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
+
+let state = 'menu';     // menu, ready, playing, paused, crashed, over or won
+let worm = [];          // list of squares. worm[0] is the head
+let oldTail = null;     // the square the tail just left (for smooth drawing)
+let direction = 'right';
+let turns = [];         // turns the player asked for but not yet made
+let rocks = [];
+let burrow = null;
+let fruit = null;
+let gold = null;        // the golden berry, when there is one
+let goldTimer = 0;
+let eaten = 0;          // strawberries eaten in this garden
+let garden = 0;         // 0 is the first garden
+let lives = 3;
+let score = 0;
+let best = 0;
+let stepTimer = 0;      // seconds since the worm last moved one square
+let crashTimer = 0;
+let time = 0;           // used for animation
+try { best = Number(localStorage.getItem('gw-best')) || 0; } catch (e) {}
+
+// =====================================================================
+// 2. GARDENS: drawn with letters, one letter per square
+//    . grass    # rock    H burrow    S where the worm's head starts
+// =====================================================================
+const GARDENS = [
+  ['...............',
+   '...............',
+   '...............',
+   '...............',
+   '.......H.......',
+   '...............',
+   '...............',
+   '...............',
+   '...............',
+   '...............',
+   '...............',
+   '...............',
+   '...............',
+   '....S..........',
+   '...............',
+   '...............',
+   '...............'],
+  ['...............',
+   '...............',
+   '...............',
+   '...##.....##...',
+   '...##.....##...',
+   '...............',
+   '...............',
+   '...............',
+   '.......H.......',
+   '...............',
+   '...............',
+   '...............',
+   '...##.....##...',
+   '...##.....##...',
+   '...............',
+   '....S..........',
+   '...............'],
+  ['...............',
+   '...............',
+   '.......H.......',
+   '...............',
+   '..####...####..',
+   '...............',
+   '...............',
+   '...............',
+   '....#######....',
+   '...............',
+   '...............',
+   '...............',
+   '..####...####..',
+   '...............',
+   '...............',
+   '....S..........',
+   '...............'],
+  ['...............',
+   '...............',
+   '..###.....###..',
+   '..#.........#..',
+   '..#.........#..',
+   '...............',
+   '......#.#......',
+   '......#.#......',
+   '.......H.......',
+   '......#.#......',
+   '......#.#......',
+   '...............',
+   '..#.........#..',
+   '..#.........#..',
+   '..###.....###..',
+   '....S..........',
+   '...............'],
+];
+
+function buildGarden() {
+  rocks = [];
+  GARDENS[garden].forEach((line, row) => {
+    [...line].forEach((letter, col) => {
+      if (letter === '#') rocks.push({ col, row });
+      if (letter === 'H') burrow = { col, row };
+      if (letter === 'S') worm = [{ col, row }, { col: col - 1, row }, { col: col - 2, row }];
+    });
+  });
+  oldTail = worm[worm.length - 1];
+  direction = 'right';
+  turns = [];
+  eaten = 0;
+  gold = null;
+  stepTimer = 0;
+  fruit = randomFreeSquare();
+}
+
+// =====================================================================
+// 3. GRID HELPERS
+// =====================================================================
+function same(a, b) {                       // are these the same square?
+  return a && b && a.col === b.col && a.row === b.row;
+}
+function includes(list, square) {           // is this square in the list?
+  return list.some(s => same(s, square));
+}
+function inGarden(s) {
+  return s.col >= 0 && s.col < COLS && s.row >= 0 && s.row < ROWS;
+}
+
+// List every empty square, then pick one. Guessing random squares until one
+// is empty would get slow when the worm fills most of the garden.
+function randomFreeSquare() {
+  const free = [];
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      const s = { col, row };
+      if (!includes(worm, s) && !includes(rocks, s) && !same(s, burrow) && !same(s, fruit) && !same(s, gold)) free.push(s);
+    }
+  }
+  return free.length ? free[Math.floor(Math.random() * free.length)] : null;
+}
+
+// =====================================================================
+// 4. INPUT: keyboard and swipes both call turn()
+// =====================================================================
+const KEYS = {
+  arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down',
+  arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right'
+};
+
+addEventListener('keydown', e => {
+  const key = e.key.toLowerCase();
+  if (KEYS[key] || key === ' ') e.preventDefault();   // no page scrolling
+  if (e.repeat || e.ctrlKey || e.metaKey) return;
+  if (KEYS[key]) turn(KEYS[key]);
+  if (key === ' ' || key === 'enter') { action(); e.preventDefault(); }
+  if (key === 'p') togglePause();
+  if (key === 'm') toggleSound();
+});
+
+// Turns wait in a line, so two quick key presses both count. The line holds
+// two at most, and a turn straight back into the worm's neck is ignored.
+function turn(next) {
+  if (state === 'ready') {
+    if (next !== OPPOSITE[direction]) { direction = next; setState('playing'); }
+    return;
+  }
+  if (state !== 'playing') return;
+  const lastTurn = turns.length ? turns[turns.length - 1] : direction;
+  if (next === lastTurn || next === OPPOSITE[lastTurn] || turns.length >= 2) return;
+  turns.push(next);
+}
+
+// Swipe: once the finger has moved 24 pixels, turn that way
+let swipe = null;
+canvas.addEventListener('pointerdown', e => { swipe = { x: e.clientX, y: e.clientY, used: false }; });
+canvas.addEventListener('pointermove', e => {
+  if (!swipe) return;
+  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+  if (Math.hypot(dx, dy) < 24) return;
+  if (Math.abs(dx) > Math.abs(dy)) turn(dx > 0 ? 'right' : 'left');
+  else turn(dy > 0 ? 'down' : 'up');
+  swipe = { x: e.clientX, y: e.clientY, used: true };   // ready for another turn
+});
+addEventListener('pointerup', e => {
+  if (swipe && !swipe.used && e.target === canvas) action();   // a tap, not a swipe
+  swipe = null;
+});
+addEventListener('pointercancel', () => { swipe = null; });
+addEventListener('blur', () => { if (state === 'playing') togglePause(); });
+
+const goBtn = document.getElementById('btnGo');
+goBtn.addEventListener('click', action);
+document.getElementById('btnPause').addEventListener('click', togglePause);
+
+// =====================================================================
+// 5. GAME STATES
+// =====================================================================
+function setState(next) {
+  state = next;
+  goBtn.textContent = { menu: 'Start', ready: 'Go', playing: 'Playing', paused: 'Resume', crashed: 'Ouch', over: 'Again', won: 'Again' }[next];
+}
+
+function action() {
+  if (state === 'ready') setState('playing');
+  else if (state === 'paused') togglePause();
+  else if (state === 'menu' || state === 'over' || state === 'won') newGame();
+}
+
+function newGame() {
+  garden = 0;
+  lives = 3;
+  score = 0;
+  buildGarden();
+  setState('ready');
+  soundStart();
+}
+
+function togglePause() {
+  if (state === 'playing') setState('paused');
+  else if (state === 'paused') setState('playing');
+}
+
+function crash() {
+  lives--;
+  crashTimer = 1.2;            // show the dizzy worm for a moment
+  setState('crashed');
+  soundCrash();
+}
+
+function nextGarden() {
+  score += 100;
+  if (garden === GARDENS.length - 1) { endGame('won'); return; }
+  garden++;
+  buildGarden();
+  setState('ready');
+  soundWin();
+}
+
+function endGame(result) {
+  setState(result);
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('gw-best', best); } catch (e) {}
+  }
+  if (result === 'won') soundWin(); else soundGameOver();
+}
+
+// =====================================================================
+// 6. UPDATE: the rules
+// =====================================================================
+
+// Seconds the worm takes to cross one square. Smaller = faster.
+function stepTime() {
+  return Math.max(0.09, 0.2 - garden * 0.012 - eaten * 0.004);
+}
+
+// Runs every frame, but the worm only moves when enough time has passed
+function update(dt) {
+  time += dt;
+  if (state === 'crashed') {
+    crashTimer -= dt;
+    if (crashTimer <= 0) {
+      if (lives === 0) endGame('over');
+      else { buildGarden(); setState('ready'); }
+    }
+  }
+  if (state !== 'playing') return;
+
+  if (gold) {
+    goldTimer -= dt;
+    if (goldTimer <= 0) gold = null;
+  }
+
+  stepTimer += dt;
+  if (stepTimer >= stepTime()) {
+    stepTimer -= stepTime();
+    step();
+  }
+}
+
+// Move the worm one square
+function step() {
+  if (turns.length) direction = turns.shift();       // take the next turn in line
+  const move = DIRECTIONS[direction];
+  const head = { col: worm[0].col + move.col, row: worm[0].row + move.row };
+  const eating = same(head, fruit);
+
+  // The tail is about to move away, so its square is safe, unless we grow
+  const body = eating ? worm : worm.slice(0, -1);
+  if (!inGarden(head) || includes(rocks, head) || includes(body, head)) {
+    stepTimer = stepTime();          // stay drawn at the end of the last step
+    crash();
+    return;
+  }
+
+  // The whole movement trick: add a square in front, remove one at the back.
+  // When eating, skip the removal, and the worm is one square longer.
+  worm.unshift(head);
+  oldTail = worm[worm.length - 1];
+  if (!eating) worm.pop();
+
+  if (eating) eatFruit();
+  if (same(head, gold)) { gold = null; score += 50; soundGold(); }
+  if (same(head, burrow) && burrowOpen()) nextGarden();
+}
+
+function burrowOpen() { return eaten >= FRUITS_TO_OPEN; }
+
+function eatFruit() {
+  score += 10;
+  eaten++;
+  fruit = null;
+  fruit = randomFreeSquare();
+  if (eaten === FRUITS_TO_OPEN) soundOpen(); else soundEat();
+  if (eaten % 3 === 0) {             // every third strawberry brings a golden one
+    gold = null;
+    gold = randomFreeSquare();
+    goldTimer = GOLD_SECONDS;
+  }
+}
+
+// =====================================================================
+// 7. RENDER: draw everything, back to front
+// =====================================================================
+const centerX = s => s.col * CELL + CELL / 2;          // square to pixels
+const centerY = s => s.row * CELL + CELL / 2 + HUD;
+
+function oval(x, y, rx, ry, color, angle = 0) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawGarden() {
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      ctx.fillStyle = (row + col) % 2 ? '#8fce5a' : '#86c552';      // checkerboard
+      ctx.fillRect(col * CELL, row * CELL + HUD, CELL, CELL);
+      if ((row * 7 + col * 5) % 11 === 0) {                         // tufts of grass
+        const x = col * CELL + 10, y = row * CELL + HUD + 22;
+        ctx.strokeStyle = '#6aaa3c'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 3, y - 7);
+        ctx.moveTo(x + 2, y); ctx.lineTo(x + 2, y - 9);
+        ctx.moveTo(x + 4, y); ctx.lineTo(x + 8, y - 6); ctx.stroke();
+      }
+    }
+  }
+  for (const r of rocks) {
+    const x = centerX(r), y = centerY(r);
+    oval(x, y + 3, 15, 13, '#59606b');
+    oval(x, y, 15, 13, '#8b93a0');
+    oval(x - 4, y - 4, 6, 4, '#b7bec8');
+  }
+}
+
+function drawBurrow() {
+  const x = centerX(burrow), y = centerY(burrow);
+  if (burrowOpen()) {
+    const glow = 19 + 3 * Math.sin(time * 5);
+    oval(x, y, glow, glow, '#ffe27a99');
+  }
+  oval(x, y, 16, 15, '#8a5a34');
+  oval(x, y + 1, 11, 10, burrowOpen() ? '#2a160a' : '#a9744a');
+}
+
+function drawBerry(s, color, seeds) {
+  const x = centerX(s), y = centerY(s) + Math.sin(time * 4) * 1.5;   // gentle bob
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(x, y + 13);
+  ctx.bezierCurveTo(x - 16, y + 2, x - 12, y - 10, x, y - 7);
+  ctx.bezierCurveTo(x + 12, y - 10, x + 16, y + 2, x, y + 13); ctx.fill();
+  for (const [dx, dy] of [[-5, -1], [5, -1], [0, 3], [0, -4], [-3, 6], [3, 6]]) oval(x + dx, y + dy, 1, 1.6, seeds);
+  oval(x - 4, y - 9, 5, 2.5, '#2f7d32', 0.5);
+  oval(x + 4, y - 9, 5, 2.5, '#2f7d32', -0.5);
+}
+
+function drawGold() {
+  drawBerry(gold, '#ffc400', '#8a5a00');
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;          // ring shows the time left
+  ctx.beginPath();
+  ctx.arc(centerX(gold), centerY(gold), 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * goldTimer / GOLD_SECONDS);
+  ctx.stroke();
+}
+
+function drawWorm() {
+  // How far through the current step are we? 0 = just started, 1 = finished.
+  // The head and the tail slide between squares, so the worm glides smoothly.
+  const p = state === 'menu' || state === 'ready' ? 1 : Math.min(1, stepTimer / stepTime());
+  const between = (a, b) => ({ x: centerX(a) + (centerX(b) - centerX(a)) * p, y: centerY(a) + (centerY(b) - centerY(a)) * p });
+  const head = between(worm[1], worm[0]);
+  const last = worm[worm.length - 1];
+  const tail = between(oldTail, last);
+
+  const path = () => {
+    ctx.beginPath(); ctx.moveTo(head.x, head.y);
+    for (const s of worm.slice(1)) ctx.lineTo(centerX(s), centerY(s));
+    ctx.lineTo(tail.x, tail.y);
+  };
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.strokeStyle = '#b84a68'; ctx.lineWidth = 25; path(); ctx.stroke();   // outline
+  ctx.strokeStyle = '#f58aa4'; ctx.lineWidth = 20; path(); ctx.stroke();   // body
+  ctx.lineCap = 'butt'; ctx.setLineDash([3, 13]); ctx.lineDashOffset = -10;
+  ctx.strokeStyle = '#dd6b89'; path(); ctx.stroke();                       // rings
+  ctx.setLineDash([]);
+
+  // Face: move forward for the eyes, sideways to separate them
+  const d = DIRECTIONS[direction];
+  oval(head.x, head.y, 13, 13, '#f58aa4');
+  for (const side of [-1, 1]) {
+    const x = head.x + d.col * 4 + d.row * 6 * side, y = head.y + d.row * 4 + d.col * 6 * side;
+    oval(x, y, 4.6, 4.6, '#fff');
+    if (state === 'crashed' || state === 'over') {       // dizzy: crosses for eyes
+      ctx.strokeStyle = '#4a1526'; ctx.lineWidth = 1.8; ctx.beginPath();
+      ctx.moveTo(x - 3, y - 3); ctx.lineTo(x + 3, y + 3); ctx.moveTo(x + 3, y - 3); ctx.lineTo(x - 3, y + 3); ctx.stroke();
+    } else oval(x + d.col * 1.6, y + d.row * 1.6, 2.2, 2.2, '#4a1526');
+  }
+}
+
+function drawText(text, x, y, size, align = 'center', color = '#fff8ea') {
+  ctx.font = `800 ${size}px Grandstander, system-ui, sans-serif`;
+  ctx.textAlign = align;
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+function drawHud() {
+  ctx.fillStyle = '#3f6b25';
+  ctx.fillRect(0, 0, W, HUD);
+  drawText('Score ' + score, 12, 22, 18, 'left');
+  drawText('Best ' + best, 12, 40, 14, 'left');
+  drawText('Garden ' + (garden + 1) + ' of ' + GARDENS.length, W / 2, 22, 16);
+  drawText(burrowOpen() ? 'The burrow is open!' : 'Strawberries ' + eaten + ' of ' + FRUITS_TO_OPEN, W / 2, 40, 14, 'center', '#ffe27a');
+  drawText('Lives ' + lives, W - 12, 30, 18, 'right');
+}
+
+function drawMessage(title, line) {
+  ctx.fillStyle = '#3d2212e8';
+  ctx.beginPath(); ctx.roundRect(50, 220, W - 100, 118, 18); ctx.fill();
+  drawText(title, W / 2, 274, 36, 'center', '#ffd24a');
+  drawText(line, W / 2, 312, 17);
+}
+
+function render() {
+  drawGarden();
+  drawBurrow();
+  if (fruit) drawBerry(fruit, '#e5283c', '#ffe9a8');
+  if (gold) drawGold();
+  drawWorm();
+  drawHud();
+  if (state === 'menu') drawMessage('Garden worm', 'Tap or press Space to start');
+  if (state === 'ready') drawMessage('Garden ' + (garden + 1), 'Press an arrow key or swipe to go');
+  if (state === 'paused') drawMessage('Paused', 'Tap or press Space to go on');
+  if (state === 'over') drawMessage('Game over', 'Score ' + score + '. Tap or Space to retry');
+  if (state === 'won') drawMessage('You win!', 'Score ' + score + '. Tap or Space to replay');
+}
+
+// =====================================================================
+// 8. SOUND: every sound is made with code (explained in Falling blocks)
+// =====================================================================
+let audio = null;
+let soundOn = true;
+try { soundOn = localStorage.getItem('gw-sound') !== 'off'; } catch (e) {}
+
+function playTone(from, to, length, type, volume, delay = 0) {
+  if (!soundOn) return;
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    const begin = audio.currentTime + delay;
+    const tone = audio.createOscillator();
+    const gain = audio.createGain();
+    tone.type = type;
+    tone.frequency.setValueAtTime(from, begin);
+    tone.frequency.exponentialRampToValueAtTime(to, begin + length);
+    gain.gain.setValueAtTime(volume, begin);
+    gain.gain.exponentialRampToValueAtTime(0.001, begin + length);
+    tone.connect(gain);
+    gain.connect(audio.destination);
+    tone.start(begin);
+    tone.stop(begin + length);
+  } catch (e) {}                              // no sound? keep playing anyway
+}
+function soundStart() { playTone(330, 440, 0.12, 'triangle', 0.22); playTone(440, 660, 0.16, 'triangle', 0.22, 0.12); }
+function soundEat() { playTone(300, 620, 0.1, 'triangle', 0.28); }
+function soundGold() { playTone(880, 880, 0.08, 'square', 0.07); playTone(1320, 1320, 0.22, 'square', 0.07, 0.08); }
+function soundOpen() { playTone(392, 392, 0.14, 'sine', 0.28); playTone(587, 587, 0.14, 'sine', 0.28, 0.13); playTone(784, 784, 0.3, 'sine', 0.28, 0.26); }
+function soundCrash() { playTone(220, 70, 0.3, 'sawtooth', 0.15); }
+function soundGameOver() { playTone(300, 60, 0.7, 'sawtooth', 0.15); }
+function soundWin() { [523, 659, 784, 1047].forEach((note, i) => playTone(note, note, 0.2, 'triangle', 0.22, i * 0.11)); }
+
+const muteBtn = document.getElementById('btnMute');
+function showSound() { muteBtn.textContent = soundOn ? 'Sound: on' : 'Sound: off'; }
+function toggleSound() {
+  soundOn = !soundOn;
+  try { localStorage.setItem('gw-sound', soundOn ? 'on' : 'off'); } catch (e) {}
+  showSound();
+}
+muteBtn.addEventListener('click', toggleSound);
+showSound();
+
+// =====================================================================
+// 9. THE GAME LOOP: update, then render, about 60 times a second
+// =====================================================================
+buildGarden();                    // so the menu shows the first garden
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
