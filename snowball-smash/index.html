@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowball smash</title>
+<meta name="claude:search" content="A browser brick breaker game. A penguin holding a plank bounces a snowball to smash rows of ice blocks and free the fish frozen inside, which act as power-ups: a wider plank, extra snowballs or an extra life. It has four levels, sound effects, and mouse, touch or keyboard controls, in a bright arctic setting.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#0a6699,#062c44);--panel:light-dark(#07507a,#0b4061);--ink:#fff;--soft:#d3eefb;--acc:#ffb13d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.55 Fredoka,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0 0 4px}
+h2{font-size:22px;line-height:1.2;margin:0 0 8px}
+p{margin:0 0 16px;max-width:62ch}
+.sub{color:var(--soft)}
+.wrap{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.cab{width:min(100%,max(290px,calc((100svh - 130px)*.72)));background:var(--panel);border-radius:22px;padding:10px;box-shadow:0 14px 34px #0006}
+canvas{display:block;width:100%;aspect-ratio:3/4;border-radius:14px;background:#a9dff5;touch-action:none;cursor:pointer}
+.btns{display:flex;gap:10px;margin-top:10px}
+button{flex:1;min-height:46px;font:700 17px Fredoka,sans-serif;border:0;border-radius:12px;background:#ffffff26;color:#fff;cursor:pointer}
+#btnGo{background:var(--acc);color:#3a2100}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.notes{flex:1 1 290px}
+ul{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:8px}
+li{background:var(--panel);border-radius:12px;padding:9px 14px}
+li b{color:var(--acc)}
+kbd{background:#0004;border-radius:6px;padding:1px 7px;font:inherit}
+</style>
+</head>
+<body>
+<main>
+  <h1>Snowball smash</h1>
+  <p class="sub">Bounce the snowball, smash the ice, free the fish.</p>
+  <div class="wrap">
+    <div class="cab">
+      <canvas id="game" width="480" height="640" aria-label="Game screen"></canvas>
+      <div class="btns">
+        <button id="btnGo">Start</button>
+        <button id="btnPause">Pause</button>
+        <button id="btnMute">Sound: on</button>
+      </div>
+    </div>
+    <div class="notes">
+      <h2>How to play</h2>
+      <p>Move the penguin with the mouse, your finger, or <kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd>. Click, lift your finger or press <kbd>Space</kbd> to throw the snowball. <kbd>P</kbd> pauses and <kbd>M</kbd> switches the sound. Where the snowball lands on the plank decides its direction: hit it near an end for a wide angle.</p>
+      <h2>Catch the fish</h2>
+      <ul>
+        <li><b>Orange fish:</b> a wider plank for 12 seconds</li>
+        <li><b>Purple fish:</b> two extra snowballs</li>
+        <li><b>Pink fish:</b> one extra life</li>
+      </ul>
+      <p>Darker ice takes two hits. Clear all four levels to win.</p>
+    </div>
+  </div>
+</main>
+
+<script>
+{
+// =====================================================================
+// 1. SETUP: the canvas and the data that describes the game world
+// =====================================================================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width;                // 480
+const H = canvas.height;               // 640
+
+const NORMAL_WIDTH = 92;               // plank width
+const WIDE_WIDTH = 150;                // plank width after an orange fish
+const WIDE_SECONDS = 12;               // how long the wide plank lasts
+const MAX_SPEED = 540;                 // the snowball never goes faster
+const MAX_ANGLE = Math.PI / 3;         // 60 degrees: widest bounce off the plank
+
+// The plank the penguin holds. x and y mark its top-left corner.
+const paddle = { x: W / 2 - NORMAL_WIDTH / 2, y: 560, w: NORMAL_WIDTH, h: 12, speed: 460 };
+
+let state = 'menu';     // menu, ready, playing, paused, over or won
+let balls = [];         // snowballs: x, y is the CENTRE, vx, vy the velocity
+let bricks = [];        // ice blocks still standing
+let fish = [];          // freed fish, falling
+let shards = [];        // little bits of broken ice (decoration only)
+let level = 0;          // 0 is the first level
+let lives = 3;
+let score = 0;
+let best = 0;
+let wideTimer = 0;      // seconds of wide plank left
+let time = 0;           // used for animation
+try { best = Number(localStorage.getItem('sb-best')) || 0; } catch (e) {}
+
+// =====================================================================
+// 2. LEVELS: drawn with letters, one letter per block
+//    . empty    1 ice (one hit)    2 dark ice (two hits)
+//    W orange fish (wide)    M purple fish (more balls)    L pink fish (life)
+// =====================================================================
+const LEVELS = [
+  ['..........',
+   '1111111111',
+   '11W1111M11',
+   '1111111111'],
+  ['....22....',
+   '...1MM1...',
+   '..111111..',
+   '.11W11L11.',
+   '2222222222'],
+  ['2.1.2.1.2.',
+   '.1.M.1.W.1',
+   '2.1.2.1.2.',
+   '.1.1.L.1.1',
+   '2.W.2.M.2.'],
+  ['2222222222',
+   '2W111111M2',
+   '21.2222.12',
+   '21.2LM2.12',
+   '2111WW1112',
+   '2222222222'],
+];
+const BRICK_W = 43, BRICK_H = 22, GAP = 4, LEFT = 7, TOP = 64;
+
+function buildLevel() {
+  bricks = [];
+  LEVELS[level].forEach((line, row) => {
+    [...line].forEach((letter, col) => {
+      if (letter === '.') return;
+      bricks.push({
+        x: LEFT + col * (BRICK_W + GAP),
+        y: TOP + row * (BRICK_H + GAP),
+        w: BRICK_W, h: BRICK_H,
+        hits: letter === '2' ? 2 : 1,               // hits left before it breaks
+        fish: 'WML'.includes(letter) ? letter : ''  // which fish is inside, if any
+      });
+    });
+  });
+}
+
+// =====================================================================
+// 3. INPUT: keyboard, mouse and touch
+// =====================================================================
+const held = { left: false, right: false };
+const KEYS = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right' };
+
+addEventListener('keydown', e => {
+  const key = e.key.toLowerCase();
+  if (KEYS[key]) { held[KEYS[key]] = true; e.preventDefault(); }
+  if (e.repeat) { if (key === ' ') e.preventDefault(); return; }
+  if (key === ' ' || key === 'enter') { action(); e.preventDefault(); }
+  if (key === 'p') togglePause();
+  if (key === 'm') toggleSound();
+});
+addEventListener('keyup', e => {
+  const key = e.key.toLowerCase();
+  if (KEYS[key]) held[KEYS[key]] = false;
+});
+// If the player switches to another window, let go of the keys and pause
+addEventListener('blur', () => {
+  held.left = held.right = false;
+  if (state === 'playing') togglePause();
+});
+
+// The canvas may be shown smaller than 480 wide, so convert the position
+canvas.addEventListener('pointermove', e => {
+  if (state !== 'ready' && state !== 'playing') return;
+  const box = canvas.getBoundingClientRect();
+  const x = (e.clientX - box.left) * W / box.width;
+  movePaddle(x - paddle.w / 2);
+});
+canvas.addEventListener('pointerup', action);
+document.getElementById('btnPause').addEventListener('click', togglePause);
+const goBtn = document.getElementById('btnGo');
+goBtn.addEventListener('click', action);
+
+function movePaddle(x) {
+  paddle.x = Math.max(0, Math.min(W - paddle.w, x));   // stay on the screen
+}
+
+// =====================================================================
+// 4. GAME STATES: what Start / Space / click does depends on the state
+// =====================================================================
+function setState(next) {
+  state = next;
+  goBtn.textContent = { menu: 'Start', ready: 'Throw', playing: 'Playing', paused: 'Resume', over: 'Again', won: 'Again' }[next];
+}
+
+function action() {
+  if (state === 'ready') throwBall();
+  else if (state === 'paused') togglePause();
+  else if (state !== 'playing') newGame();
+}
+
+function newGame() {
+  level = 0;
+  lives = 3;
+  score = 0;
+  buildLevel();
+  getReady();
+}
+
+// Put one snowball on the plank and wait for the player to throw it
+function getReady() {
+  fish = [];
+  wideTimer = 0;
+  setPaddleWidth(NORMAL_WIDTH);
+  balls = [{ x: 0, y: 0, r: 8, vx: 0, vy: 0, speed: 320 + level * 25 }];
+  holdBall();
+  setState('ready');
+}
+
+function holdBall() {
+  balls[0].x = paddle.x + paddle.w / 2;
+  balls[0].y = paddle.y - balls[0].r;
+}
+
+function throwBall() {
+  aim(balls[0], 0.3);      // slightly to the right, not straight up
+  setState('playing');
+  soundBounce();
+}
+
+function togglePause() {
+  if (state === 'playing') setState('paused');
+  else if (state === 'paused') setState('playing');
+}
+
+function endGame(result) {
+  setState(result);
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('sb-best', best); } catch (e) {}
+  }
+  if (result === 'won') soundWin(); else soundGameOver();
+}
+
+// =====================================================================
+// 5. UPDATE: the rules. dt = seconds since the last frame
+// =====================================================================
+
+// Send a ball upward. Angle 0 is straight up, positive leans right.
+function aim(ball, angle) {
+  ball.vx = ball.speed * Math.sin(angle);
+  ball.vy = -ball.speed * Math.cos(angle);    // minus, because y grows downward
+}
+
+function setPaddleWidth(w) {                  // grow or shrink around the middle
+  const middle = paddle.x + paddle.w / 2;
+  paddle.w = w;
+  movePaddle(middle - w / 2);
+}
+
+function update(dt) {
+  time += dt;
+  for (const s of shards) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 600 * dt; s.life -= dt; }
+  shards = shards.filter(s => s.life > 0);
+  if (state !== 'ready' && state !== 'playing') return;
+
+  // Keyboard movement
+  if (held.left) movePaddle(paddle.x - paddle.speed * dt);
+  if (held.right) movePaddle(paddle.x + paddle.speed * dt);
+  if (state === 'ready') { holdBall(); return; }
+
+  // The wide plank wears off
+  if (wideTimer > 0) {
+    wideTimer -= dt;
+    if (wideTimer <= 0) setPaddleWidth(NORMAL_WIDTH);
+  }
+
+  for (const ball of balls) moveBall(ball, dt);
+  balls = balls.filter(b => b.y - b.r < H);   // remove balls lost in the sea
+  moveFish(dt);
+
+  if (bricks.length === 0) {
+    nextLevel();
+  } else if (balls.length === 0) {
+    lives--;
+    if (lives === 0) endGame('over');
+    else { soundLost(); getReady(); }
+  }
+}
+
+function nextLevel() {
+  score += 100;
+  if (level === LEVELS.length - 1) { endGame('won'); return; }
+  level++;
+  soundWin();
+  buildLevel();
+  getReady();
+}
+
+// Move in small steps of 4 pixels or less. One big step could jump right
+// over a thin block without ever touching it. This is called "tunnelling".
+function moveBall(ball, dt) {
+  const steps = Math.ceil(ball.speed * dt / 4);
+  for (let i = 0; i < steps; i++) {
+    ball.x += ball.vx * dt / steps;
+    ball.y += ball.vy * dt / steps;
+    hitWalls(ball);
+    hitPaddle(ball);
+    hitBricks(ball);
+  }
+}
+
+// Walls: flip the direction. Math.abs makes sure it always points away
+// from the wall, so the ball can never get stuck inside it.
+function hitWalls(ball) {
+  if (ball.x < ball.r) { ball.x = ball.r; ball.vx = Math.abs(ball.vx); soundBounce(); }
+  if (ball.x > W - ball.r) { ball.x = W - ball.r; ball.vx = -Math.abs(ball.vx); soundBounce(); }
+  if (ball.y < ball.r) { ball.y = ball.r; ball.vy = Math.abs(ball.vy); soundBounce(); }
+}
+
+// Does a circle touch a rectangle? Find the point of the rectangle nearest
+// to the circle's centre, then check if it is closer than the radius.
+function circleHits(ball, box) {
+  const nearX = Math.max(box.x, Math.min(ball.x, box.x + box.w));
+  const nearY = Math.max(box.y, Math.min(ball.y, box.y + box.h));
+  const dx = ball.x - nearX, dy = ball.y - nearY;
+  return dx * dx + dy * dy < ball.r * ball.r;
+}
+
+// Plank: where the ball lands decides the angle. This is how you aim.
+function hitPaddle(ball) {
+  if (ball.vy < 0 || !circleHits(ball, paddle)) return;   // only when falling
+  const middle = paddle.x + paddle.w / 2;
+  let where = (ball.x - middle) / (paddle.w / 2);   // -1 left end, 0 middle, 1 right end
+  where = Math.max(-1, Math.min(1, where));
+  ball.speed = Math.min(MAX_SPEED, ball.speed * 1.02);    // 2% faster each time
+  aim(ball, where * MAX_ANGLE);
+  soundBounce();
+}
+
+function hitBricks(ball) {
+  const brick = bricks.find(b => circleHits(ball, b));
+  if (!brick) return;
+
+  // Which side was hit? The side where the ball is in least deep.
+  const cx = brick.x + brick.w / 2, cy = brick.y + brick.h / 2;
+  const deepX = brick.w / 2 + ball.r - Math.abs(ball.x - cx);
+  const deepY = brick.h / 2 + ball.r - Math.abs(ball.y - cy);
+  if (deepX < deepY) ball.vx = Math.abs(ball.vx) * (ball.x < cx ? -1 : 1);
+  else ball.vy = Math.abs(ball.vy) * (ball.y < cy ? -1 : 1);
+
+  score += 10;
+  brick.hits--;
+  if (brick.hits > 0) { soundCrack(); return; }
+
+  // Broken: remove it, throw some shards, free the fish
+  bricks = bricks.filter(b => b !== brick);
+  soundSmash();
+  for (let i = 0; i < 8; i++) {
+    shards.push({ x: cx, y: cy, vx: Math.random() * 300 - 150, vy: Math.random() * -200, size: 3 + Math.random() * 5, life: 0.6 });
+  }
+  if (brick.fish) fish.push({ x: cx - 15, y: cy - 10, w: 30, h: 20, kind: brick.fish });
+}
+
+// Do two rectangles overlap? (the same check as in Falling blocks)
+function overlaps(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function moveFish(dt) {
+  fish = fish.filter(f => {
+    f.y += 130 * dt;
+    if (overlaps(f, paddle)) { usePower(f.kind); return false; }  // caught
+    return f.y < H;                                               // missed?
+  });
+}
+
+function usePower(kind) {
+  score += 50;
+  soundFish();
+  if (kind === 'W') { wideTimer = WIDE_SECONDS; setPaddleWidth(WIDE_WIDTH); }
+  if (kind === 'L') lives++;
+  if (kind === 'M' && balls.length > 0) {
+    const b = balls[0];
+    for (const angle of [-0.6, 0.6]) {
+      const extra = { ...b };        // copy the first ball, then re-aim it
+      aim(extra, angle);
+      balls.push(extra);
+    }
+  }
+}
+
+// =====================================================================
+// 6. RENDER: draw everything, back to front
+// =====================================================================
+const FISH_COLORS = { W: '#ff8a1f', M: '#8a4fe0', L: '#f2518d' };
+
+function circle(x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+}
+function oval(x, y, rx, ry, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+}
+function shape(color, ...points) {           // a filled shape from x, y pairs
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+  ctx.fill();
+}
+
+function drawBackground() {
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#6cc7ef');
+  sky.addColorStop(1, '#e4f7fd');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+  circle(400, 330, 34, '#fff6cf');           // pale sun
+  // Icebergs far away, each with a shaded side
+  shape('#f7fdff', 10, 606, 70, 455, 105, 490, 130, 430, 215, 606);
+  shape('#bfe3f2', 130, 430, 215, 606, 150, 606, 120, 520);
+  shape('#f7fdff', 290, 606, 350, 480, 385, 515, 420, 465, 478, 606);
+  shape('#bfe3f2', 420, 465, 478, 606, 430, 606, 405, 540);
+}
+
+function drawSea() {
+  ctx.fillStyle = '#1b7fb5';
+  ctx.beginPath(); ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 10) ctx.lineTo(x, 610 + 4 * Math.sin(x / 24 + time * 2));
+  ctx.lineTo(W, H); ctx.fill();
+}
+
+function drawFish(x, y, kind, size = 1) {    // x, y is the centre
+  const c = FISH_COLORS[kind];
+  shape(c, x - 6 * size, y, x - 15 * size, y - 8 * size, x - 15 * size, y + 8 * size);
+  oval(x + 2 * size, y, 12 * size, 8 * size, c);
+  circle(x + 8 * size, y - 2 * size, 2.4 * size, '#fff');
+  circle(x + 8.5 * size, y - 2 * size, 1.2 * size, '#10293a');
+}
+
+function drawBrick(b) {
+  ctx.fillStyle = b.hits === 2 ? '#2f86bd' : '#d8f3fd';
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  if (b.fish) drawFish(b.x + b.w / 2, b.y + b.h / 2, b.fish, 0.8);
+  ctx.fillStyle = '#ffffff99';                        // shine along the top
+  ctx.fillRect(b.x + 3, b.y + 3, b.w - 6, 3);
+  ctx.strokeStyle = b.hits === 2 ? '#195e8c' : '#4ba6d3';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
+}
+
+function drawPenguin() {
+  const x = paddle.x + paddle.w / 2, y = paddle.y;
+  const ball = balls[0];
+  const look = ball ? Math.max(-2, Math.min(2, (ball.x - x) / 60)) : 0;  // watch the ball
+  oval(x, y + 55, 44, 8, '#ffffff');                  // ice floe
+  oval(x - 8, y + 51, 8, 4, '#ff8a1f');               // feet
+  oval(x + 8, y + 51, 8, 4, '#ff8a1f');
+  ctx.strokeStyle = '#1c2b3a'; ctx.lineWidth = 7; ctx.lineCap = 'round';   // wings
+  ctx.beginPath(); ctx.moveTo(x - 13, y + 32); ctx.lineTo(x - 25, y + 14);
+  ctx.moveTo(x + 13, y + 32); ctx.lineTo(x + 25, y + 14); ctx.stroke();
+  oval(x, y + 33, 17, 19, '#1c2b3a');                 // body
+  oval(x, y + 38, 11, 13, '#ffffff');                 // belly
+  circle(x - 6, y + 25, 4.5, '#fff'); circle(x + 6, y + 25, 4.5, '#fff');  // eyes
+  circle(x - 6 + look, y + 24, 2, '#1c2b3a'); circle(x + 6 + look, y + 24, 2, '#1c2b3a');
+  shape('#ff8a1f', x - 4, y + 29, x + 4, y + 29, x, y + 35);               // beak
+  // The plank. It blinks when the wide power is about to end.
+  const blink = wideTimer > 0 && wideTimer < 3 && Math.sin(time * 16) > 0;
+  ctx.fillStyle = paddle.w > NORMAL_WIDTH && !blink ? '#ff8a1f' : '#a8622d';
+  ctx.beginPath(); ctx.roundRect(paddle.x, y, paddle.w, paddle.h, 5); ctx.fill();
+  ctx.fillStyle = '#ffffff66';
+  ctx.fillRect(paddle.x + 5, y + 2, paddle.w - 10, 2);
+}
+
+function drawText(text, x, y, size, align = 'center', color = '#0b3550') {
+  ctx.font = `700 ${size}px Fredoka, system-ui, sans-serif`;
+  ctx.textAlign = align;
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+function drawMessage(title, line) {
+  ctx.fillStyle = '#ffffffe6';
+  ctx.beginPath(); ctx.roundRect(60, 300, W - 120, 120, 18); ctx.fill();
+  drawText(title, W / 2, 354, 38);
+  drawText(line, W / 2, 392, 18);
+}
+
+function render() {
+  drawBackground();
+  for (const b of bricks) drawBrick(b);
+  for (const s of shards) { ctx.fillStyle = '#ffffff'; ctx.fillRect(s.x, s.y, s.size, s.size); }
+  for (const f of fish) drawFish(f.x + f.w / 2, f.y + f.h / 2, f.kind);
+  drawPenguin();
+  for (const b of balls) { circle(b.x, b.y, b.r, '#3f91bd'); circle(b.x, b.y, b.r - 1.5, '#ffffff'); }
+  drawSea();
+
+  drawText('Score ' + score, 12, 32, 22, 'left');
+  drawText('Best ' + best, 12, 52, 15, 'left');
+  drawText('Level ' + (level + 1) + ' of ' + LEVELS.length, W / 2 + 10, 32, 18);
+  drawText('Lives ' + lives, W - 12, 32, 22, 'right');
+
+  if (state === 'menu') drawMessage('Snowball smash', 'Click or press Space to start');
+  if (state === 'ready') drawMessage('Level ' + (level + 1), 'Click or press Space to throw');
+  if (state === 'paused') drawMessage('Paused', 'Click or press Space to go on');
+  if (state === 'over') drawMessage('Game over', 'Score ' + score + '. Click or Space to retry');
+  if (state === 'won') drawMessage('You win!', 'Score ' + score + '. Click or Space to replay');
+}
+
+// =====================================================================
+// 7. SOUND: every sound is made with code (explained in Falling blocks)
+// =====================================================================
+let audio = null;
+let soundOn = true;
+try { soundOn = localStorage.getItem('sb-sound') !== 'off'; } catch (e) {}
+
+function playTone(from, to, length, type, volume, delay = 0) {
+  if (!soundOn) return;
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    const begin = audio.currentTime + delay;
+    const tone = audio.createOscillator();
+    const gain = audio.createGain();
+    tone.type = type;
+    tone.frequency.setValueAtTime(from, begin);
+    tone.frequency.exponentialRampToValueAtTime(to, begin + length);
+    gain.gain.setValueAtTime(volume, begin);
+    gain.gain.exponentialRampToValueAtTime(0.001, begin + length);
+    tone.connect(gain);
+    gain.connect(audio.destination);
+    tone.start(begin);
+    tone.stop(begin + length);
+  } catch (e) {}                              // no sound? keep playing anyway
+}
+function soundBounce() { playTone(260, 320, 0.07, 'triangle', 0.18); }
+function soundCrack() { playTone(700, 500, 0.06, 'square', 0.05); }
+function soundSmash() { playTone(1200, 500, 0.12, 'triangle', 0.2); }
+function soundFish() { playTone(600, 900, 0.1, 'sine', 0.25); playTone(900, 1300, 0.15, 'sine', 0.25, 0.1); }
+function soundLost() { playTone(400, 120, 0.35, 'sine', 0.3); }
+function soundGameOver() { playTone(300, 60, 0.7, 'sawtooth', 0.15); }
+function soundWin() { [523, 659, 784, 1047].forEach((note, i) => playTone(note, note, 0.2, 'triangle', 0.22, i * 0.11)); }
+
+const muteBtn = document.getElementById('btnMute');
+function showSound() { muteBtn.textContent = soundOn ? 'Sound: on' : 'Sound: off'; }
+function toggleSound() {
+  soundOn = !soundOn;
+  try { localStorage.setItem('sb-sound', soundOn ? 'on' : 'off'); } catch (e) {}
+  showSound();
+}
+muteBtn.addEventListener('click', toggleSound);
+showSound();
+
+// =====================================================================
+// 8. THE GAME LOOP: update, then render, about 60 times a second
+// =====================================================================
+buildLevel();                     // so the menu shows the first level
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
