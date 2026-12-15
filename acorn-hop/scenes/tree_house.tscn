@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/tree_house.gd" id="1_j0ypt"]
+[ext_resource type="Texture2D" path="res://art/tree_house.svg" id="2_gdoob"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_nncyf"]
+size = Vector2(30, 60)
+
+[node name="TreeHouse" type="Area2D" unique_id=1487903771]
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("1_j0ypt")
+
+[node name="Picture" type="Sprite2D" parent="." unique_id=1676711797]
+position = Vector2(0, -96)
+texture = ExtResource("2_gdoob")
+
+[node name="Shape" type="CollisionShape2D" parent="." unique_id=1868888750]
+position = Vector2(0, 2)
+shape = SubResource("RectangleShape2D_nncyf")

@@ -1,0 +1,41 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/hud.gd" id="1_ahhtf"]
+
+[node name="Hud" type="CanvasLayer" unique_id=78586147]
+script = ExtResource("1_ahhtf")
+
+[node name="Acorns" type="Label" parent="." unique_id=1753873099]
+offset_left = 24.0
+offset_top = 14.0
+offset_right = 424.0
+offset_bottom = 58.0
+theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(0.23137255, 0.13333334, 0.09019608, 1)
+theme_override_colors/font_outline_color = Color(1, 0.9647059, 0.8745098, 1)
+theme_override_constants/outline_size = 6
+text = "Acorns 0 of 0"
+
+[node name="Level" type="Label" parent="." unique_id=1914636085]
+offset_left = 440.0
+offset_top = 14.0
+offset_right = 840.0
+offset_bottom = 58.0
+theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(0.23137255, 0.13333334, 0.09019608, 1)
+theme_override_colors/font_outline_color = Color(1, 0.9647059, 0.8745098, 1)
+theme_override_constants/outline_size = 6
+text = "Level 1 of 3"
+horizontal_alignment = 1
+
+[node name="Tumbles" type="Label" parent="." unique_id=1208847018]
+offset_left = 856.0
+offset_top = 14.0
+offset_right = 1256.0
+offset_bottom = 58.0
+theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(0.23137255, 0.13333334, 0.09019608, 1)
+theme_override_colors/font_outline_color = Color(1, 0.9647059, 0.8745098, 1)
+theme_override_constants/outline_size = 6
+text = "Tumbles 0"
+horizontal_alignment = 2

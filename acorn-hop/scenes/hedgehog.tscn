@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/hedgehog.gd" id="1_smy4v"]
+[ext_resource type="Texture2D" path="res://art/hedgehog.svg" id="2_uksvm"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_d8tr7"]
+size = Vector2(42, 28)
+
+[node name="Hedgehog" type="Area2D" unique_id=1444865035]
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("1_smy4v")
+
+[node name="Picture" type="Sprite2D" parent="." unique_id=516566030]
+texture = ExtResource("2_uksvm")
+
+[node name="Shape" type="CollisionShape2D" parent="." unique_id=701259202]
+position = Vector2(0, 17)
+shape = SubResource("RectangleShape2D_d8tr7")
+
+[node name="FloorRay" type="RayCast2D" parent="." unique_id=1640927992]
+position = Vector2(28, 20)
+target_position = Vector2(0, 30)
+
+[node name="WallRay" type="RayCast2D" parent="." unique_id=1533724145]
+position = Vector2(0, 10)
+target_position = Vector2(34, 0)

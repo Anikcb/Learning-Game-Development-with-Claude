@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://art/hills_far.svg" id="1_y0upk"]
+[ext_resource type="Texture2D" path="res://art/hills_near.svg" id="2_jougr"]
+
+[node name="Background" type="Node2D" unique_id=1194326454]
+z_index = -10
+
+[node name="FarHills" type="Parallax2D" parent="." unique_id=902849245]
+scroll_scale = Vector2(0.15, 0)
+repeat_size = Vector2(1280, 0)
+repeat_times = 3
+
+[node name="Picture" type="Sprite2D" parent="FarHills" unique_id=129902431]
+texture = ExtResource("1_y0upk")
+centered = false
+
+[node name="NearHills" type="Parallax2D" parent="." unique_id=1094791761]
+scroll_scale = Vector2(0.4, 0)
+repeat_size = Vector2(1280, 0)
+repeat_times = 3
+
+[node name="Picture" type="Sprite2D" parent="NearHills" unique_id=326862850]
+texture = ExtResource("2_jougr")
+centered = false

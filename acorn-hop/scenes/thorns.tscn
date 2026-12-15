@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/thorns.gd" id="1_1iqhf"]
+[ext_resource type="Texture2D" path="res://art/thorns.svg" id="2_sn5tw"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_k210a"]
+size = Vector2(44, 24)
+
+[node name="Thorns" type="Area2D" unique_id=1519259885]
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("1_1iqhf")
+
+[node name="Picture" type="Sprite2D" parent="." unique_id=75714535]
+texture = ExtResource("2_sn5tw")
+
+[node name="Shape" type="CollisionShape2D" parent="." unique_id=1476210216]
+position = Vector2(0, 19)
+shape = SubResource("RectangleShape2D_k210a")

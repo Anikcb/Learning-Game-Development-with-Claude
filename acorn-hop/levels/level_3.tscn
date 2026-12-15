@@ -1,0 +1,76 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" path="res://scripts/level.gd" id="1_jq78i"]
+[ext_resource type="PackedScene" path="res://scenes/background.tscn" id="2_lsnkt"]
+[ext_resource type="TileSet" path="res://scenes/tiles.tres" id="3_wj73x"]
+[ext_resource type="PackedScene" path="res://scenes/acorn.tscn" id="4_0unm6"]
+[ext_resource type="PackedScene" path="res://scenes/thorns.tscn" id="5_q42ux"]
+[ext_resource type="PackedScene" path="res://scenes/hedgehog.tscn" id="6_wi0qq"]
+[ext_resource type="PackedScene" path="res://scenes/tree_house.tscn" id="7_s3q8p"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="8_u4kh1"]
+[ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="9_svivd"]
+
+[node name="Level3" type="Node2D" unique_id=2133813109]
+script = ExtResource("1_jq78i")
+
+[node name="Background" parent="." unique_id=1194326454 instance=ExtResource("2_lsnkt")]
+
+[node name="Tiles" type="TileMapLayer" parent="." unique_id=1438460129]
+tile_map_data = PackedByteArray("AAASAAYAAAACAAAAAAATAAYAAAACAAAAAAAUAAYAAAACAAAAAAA1AAYAAAACAAAAAAA2AAYAAAACAAAAAAA3AAYAAAACAAAAAAAWAAcAAAACAAAAAAAXAAcAAAACAAAAAAAYAAcAAAACAAAAAAAZAAcAAAACAAAAAAAaAAcAAAACAAAAAAAbAAcAAAACAAAAAAAcAAcAAAACAAAAAAAdAAcAAAACAAAAAAAxAAcAAAACAAAAAAAyAAcAAAACAAAAAAAzAAcAAAACAAAAAAAOAAgAAAACAAAAAAAPAAgAAAACAAAAAAAQAAgAAAACAAAAAAAtAAgAAAAAAAAAAAAuAAgAAAAAAAAAAAA5AAgAAAACAAAAAAA6AAgAAAACAAAAAAA7AAgAAAACAAAAAAAKAAkAAAACAAAAAAALAAkAAAACAAAAAAAMAAkAAAACAAAAAAAnAAkAAAAAAAAAAAAtAAkAAAABAAAAAAAuAAkAAAABAAAAAAAAAAoAAAAAAAAAAAABAAoAAAAAAAAAAAACAAoAAAAAAAAAAAADAAoAAAAAAAAAAAAEAAoAAAAAAAAAAAAFAAoAAAAAAAAAAAAGAAoAAAAAAAAAAAAHAAoAAAAAAAAAAAAIAAoAAAAAAAAAAAAgAAoAAAAAAAAAAAAhAAoAAAAAAAAAAAAiAAoAAAAAAAAAAAAjAAoAAAAAAAAAAAAkAAoAAAAAAAAAAAAlAAoAAAAAAAAAAAAmAAoAAAAAAAAAAAAnAAoAAAABAAAAAAAoAAoAAAAAAAAAAAApAAoAAAAAAAAAAAAqAAoAAAAAAAAAAAArAAoAAAAAAAAAAAAsAAoAAAAAAAAAAAAtAAoAAAABAAAAAAAuAAoAAAABAAAAAAA+AAoAAAAAAAAAAAA/AAoAAAAAAAAAAABAAAoAAAAAAAAAAABBAAoAAAAAAAAAAABCAAoAAAAAAAAAAABDAAoAAAAAAAAAAABEAAoAAAAAAAAAAABFAAoAAAAAAAAAAABGAAoAAAAAAAAAAABHAAoAAAAAAAAAAABIAAoAAAAAAAAAAABJAAoAAAAAAAAAAAAAAAsAAAABAAAAAAABAAsAAAABAAAAAAACAAsAAAABAAAAAAADAAsAAAABAAAAAAAEAAsAAAABAAAAAAAFAAsAAAABAAAAAAAGAAsAAAABAAAAAAAHAAsAAAABAAAAAAAIAAsAAAABAAAAAAAgAAsAAAABAAAAAAAhAAsAAAABAAAAAAAiAAsAAAABAAAAAAAjAAsAAAABAAAAAAAkAAsAAAABAAAAAAAlAAsAAAABAAAAAAAmAAsAAAABAAAAAAAnAAsAAAABAAAAAAAoAAsAAAABAAAAAAApAAsAAAABAAAAAAAqAAsAAAABAAAAAAArAAsAAAABAAAAAAAsAAsAAAABAAAAAAAtAAsAAAABAAAAAAAuAAsAAAABAAAAAAA+AAsAAAABAAAAAAA/AAsAAAABAAAAAABAAAsAAAABAAAAAABBAAsAAAABAAAAAABCAAsAAAABAAAAAABDAAsAAAABAAAAAABEAAsAAAABAAAAAABFAAsAAAABAAAAAABGAAsAAAABAAAAAABHAAsAAAABAAAAAABIAAsAAAABAAAAAABJAAsAAAABAAAAAAA=")
+tile_set = ExtResource("3_wj73x")
+
+[node name="Acorns" type="Node2D" parent="." unique_id=1712807829]
+
+[node name="Acorn1" parent="Acorns" unique_id=1861757663 instance=ExtResource("4_0unm6")]
+position = Vector2(1248, 352)
+
+[node name="Acorn2" parent="Acorns" unique_id=719956228 instance=ExtResource("4_0unm6")]
+position = Vector2(3488, 352)
+
+[node name="Acorn3" parent="Acorns" unique_id=1724627334 instance=ExtResource("4_0unm6")]
+position = Vector2(1568, 416)
+
+[node name="Acorn4" parent="Acorns" unique_id=2082635954 instance=ExtResource("4_0unm6")]
+position = Vector2(3232, 416)
+
+[node name="Acorn5" parent="Acorns" unique_id=1560096152 instance=ExtResource("4_0unm6")]
+position = Vector2(992, 480)
+
+[node name="Acorn6" parent="Acorns" unique_id=613025641 instance=ExtResource("4_0unm6")]
+position = Vector2(2272, 480)
+
+[node name="Acorn7" parent="Acorns" unique_id=1225481160 instance=ExtResource("4_0unm6")]
+position = Vector2(2336, 480)
+
+[node name="Acorn8" parent="Acorns" unique_id=2033900544 instance=ExtResource("4_0unm6")]
+position = Vector2(3744, 480)
+
+[node name="Acorn9" parent="Acorns" unique_id=728152692 instance=ExtResource("4_0unm6")]
+position = Vector2(736, 544)
+
+[node name="Thorns" type="Node2D" parent="." unique_id=1521773779]
+
+[node name="Thorns1" parent="Thorns" unique_id=1519259885 instance=ExtResource("5_q42ux")]
+position = Vector2(2272, 608)
+
+[node name="Thorns2" parent="Thorns" unique_id=588250660 instance=ExtResource("5_q42ux")]
+position = Vector2(2336, 608)
+
+[node name="Thorns3" parent="Thorns" unique_id=2080880808 instance=ExtResource("5_q42ux")]
+position = Vector2(4192, 608)
+
+[node name="Hedgehogs" type="Node2D" parent="." unique_id=1897906719]
+
+[node name="Hedgehog1" parent="Hedgehogs" unique_id=1444865035 instance=ExtResource("6_wi0qq")]
+position = Vector2(1760, 416)
+
+[node name="Hedgehog2" parent="Hedgehogs" unique_id=1132338625 instance=ExtResource("6_wi0qq")]
+position = Vector2(2720, 608)
+
+[node name="TreeHouse" parent="." unique_id=1487903771 instance=ExtResource("7_s3q8p")]
+position = Vector2(4512, 608)
+
+[node name="Player" parent="." unique_id=2002649250 instance=ExtResource("8_u4kh1")]
+position = Vector2(160, 608)
+
+[node name="Hud" parent="." unique_id=78586147 instance=ExtResource("9_svivd")]
