@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jelly patrol</title>
+<meta name="claude:search" content="A browser space shooter where a small ship defends against waves of space sea creatures: drifting jellies, diving squid and spitting puffers, with a jelly queen boss on every fifth wave. It has ten waves, power-ups, lives, sound effects, and keyboard, mouse or touch controls, against a deep crimson sky.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#8c2145,#2f0b19);--panel:light-dark(#6a1433,#4a1529);--ink:#fff5ee;--soft:#ffd3cf;--acc:#7cf0cf}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:600 16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:18px 16px 40px}
+h1,h2{font-family:"Lilita One",system-ui,sans-serif;font-weight:400}
+h1{font-size:clamp(34px,6vw,48px);line-height:1.05;margin:0 0 4px}
+h2{font-size:23px;line-height:1.2;margin:0 0 8px}
+p{margin:0 0 16px;max-width:62ch}
+.sub{color:var(--soft)}
+.wrap{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.cab{width:min(100%,max(290px,calc((100svh - 130px)*.72)));background:var(--panel);border-radius:22px;padding:10px;box-shadow:0 14px 34px #0006}
+canvas{display:block;width:100%;aspect-ratio:3/4;border-radius:14px;background:#2a0716;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.btns{display:flex;gap:10px;margin-top:10px}
+button{flex:1;min-height:46px;font:800 16px Nunito,sans-serif;border:0;border-radius:12px;background:#ffffff22;color:#fff;cursor:pointer}
+#btnGo{background:var(--acc);color:#0d3b30}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.notes{flex:1 1 290px}
+ul{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:8px}
+li{background:var(--panel);border-radius:12px;padding:9px 14px}
+li b{color:var(--acc)}
+kbd{background:#0004;border-radius:6px;padding:1px 7px;font:inherit}
+</style>
+</head>
+<body>
+<main>
+  <h1>Jelly patrol</h1>
+  <p class="sub">Ten waves of space sea creatures. One small ship.</p>
+  <div class="wrap">
+    <div class="cab">
+      <canvas id="game" width="480" height="640" aria-label="Game screen"></canvas>
+      <div class="btns">
+        <button id="btnGo">Start</button>
+        <button id="btnPause">Pause</button>
+        <button id="btnMute">Sound: on</button>
+      </div>
+    </div>
+    <div class="notes">
+      <h2>How to play</h2>
+      <p>Fly with the arrow keys or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> and hold <kbd>Space</kbd> to fire. With a mouse, the ship follows the pointer; hold the button to fire. On a phone, slide your finger to fly and fire together. <kbd>P</kbd> pauses and <kbd>M</kbd> switches the sound.</p>
+      <h2>Know your enemies</h2>
+      <ul>
+        <li><b>Jelly:</b> drifts down, swaying from side to side</li>
+        <li><b>Squid:</b> stops, takes aim, then dives at you</li>
+        <li><b>Puffer:</b> stays high and spits at you</li>
+        <li><b>Jelly queen:</b> waits on waves 5 and 10, and gets angrier at half health</li>
+      </ul>
+      <p>Every eighth creature drops a capsule: a stronger weapon, or an extra life once your weapon is at its best. Getting hit costs a life and one weapon level.</p>
+    </div>
+  </div>
+</main>
+
+<script>
+{
+// =====================================================================
+// 1. SETUP: the canvas and the data that describes the game world
+// =====================================================================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;     // 480 x 640
+
+const FIRE_WAIT = 0.18;       // seconds between shots while holding fire
+const SAFE_SECONDS = 2;       // how long you cannot be hurt after a hit
+const DROP_EVERY = 8;         // every eighth creature drops a capsule
+const MAX_WEAPON = 3;
+const MAX_LIVES = 5;
+
+// Everything that can collide is a circle: x and y mark its centre, r its radius.
+// The ship's r is much smaller than its picture, so near misses feel fair.
+const ship = { x: W / 2, y: 540, r: 9, speed: 300, weapon: 1, safe: 0, fireTimer: 0 };
+
+let state = 'menu';     // menu, intro, playing, paused, over or won
+let stateTime = 0;      // seconds spent in the current state
+let shots = [];         // the ship's shots
+let spits = [];         // enemy bullets
+let enemies = [];
+let capsules = [];
+let sparks = [];        // explosion bits (decoration only)
+let spawnList = [];     // creatures still to come in this wave
+let wave = 0;           // 0 is the first wave
+let waveTime = 0;
+let kills = 0;
+let lives = 3;
+let score = 0;
+let best = 0;
+let shake = 0;          // how strongly the screen shakes right now
+let time = 0;           // used for animation
+try { best = Number(localStorage.getItem('jp-best')) || 0; } catch (e) {}
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;   // no shaking
+
+// =====================================================================
+// 2. CREATURES AND WAVES: plain data, so they are easy to change
+// =====================================================================
+const CREATURES = {
+  jelly:  { r: 17, health: 1, points: 20, color: '#6fe3c4' },
+  squid:  { r: 15, health: 2, points: 30, color: '#ffd45e' },
+  puffer: { r: 19, health: 4, points: 50, color: '#86c8ff' },
+  queen:  { r: 52, health: 110, points: 500, color: '#ffb3cf' }
+};
+
+// Each wave is a list of groups. A group says which creature, how many,
+// when the first one comes, and the gap between them (in seconds).
+const WAVES = [
+  [{ kind: 'jelly', count: 8, start: 0, gap: 0.8 }],
+  [{ kind: 'jelly', count: 8, start: 0, gap: 0.7 }, { kind: 'squid', count: 3, start: 2, gap: 2 }],
+  [{ kind: 'puffer', count: 2, start: 0, gap: 1 }, { kind: 'jelly', count: 10, start: 1, gap: 0.7 }],
+  [{ kind: 'squid', count: 7, start: 0, gap: 1.1 }, { kind: 'jelly', count: 8, start: 1, gap: 0.9 }],
+  [{ kind: 'queen', count: 1, start: 0, gap: 0 }],
+  [{ kind: 'jelly', count: 16, start: 0, gap: 0.45 }, { kind: 'puffer', count: 2, start: 3, gap: 1 }],
+  [{ kind: 'puffer', count: 4, start: 0, gap: 1.5 }, { kind: 'squid', count: 5, start: 2, gap: 1.6 }],
+  [{ kind: 'squid', count: 12, start: 0, gap: 0.7 }],
+  [{ kind: 'jelly', count: 14, start: 0, gap: 0.6 }, { kind: 'squid', count: 6, start: 2, gap: 1.4 }, { kind: 'puffer', count: 4, start: 3, gap: 2 }],
+  [{ kind: 'queen', count: 1, start: 0, gap: 0 }, { kind: 'squid', count: 6, start: 8, gap: 5 }]
+];
+
+// Turn the groups into one list of "this creature, at this second"
+function startWave() {
+  spawnList = [];
+  for (const g of WAVES[wave]) {
+    for (let i = 0; i < g.count; i++) spawnList.push({ kind: g.kind, at: g.start + i * g.gap });
+  }
+  waveTime = 0;
+  shots = [];
+  spits = [];
+  enemies = [];
+  setState('intro');
+}
+
+function spawn(kind, x = 50 + Math.random() * (W - 100), y = -40) {
+  const c = CREATURES[kind];
+  const e = { kind, x, y, r: c.r, health: c.health, startX: x, age: 0, timer: 1.5, mode: 'enter', vx: 0, vy: 0, flash: 0, angry: false };
+  if (kind === 'queen') {
+    e.x = e.startX = W / 2;
+    e.y = -80;
+    if (wave > 5) e.health = 220;                // the second queen is tougher
+    soundQueen();
+  }
+  e.fullHealth = e.health;
+  enemies.push(e);
+}
+
+// =====================================================================
+// 3. INPUT: keyboard, mouse and touch
+// =====================================================================
+const held = { left: false, right: false, up: false, down: false, fire: false };
+const KEYS = {
+  arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right',
+  arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', ' ': 'fire'
+};
+
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey) return;
+  const key = e.key.toLowerCase();
+  if (KEYS[key]) { held[KEYS[key]] = true; e.preventDefault(); }
+  if (e.repeat) return;
+  if (key === ' ' || key === 'enter') { action(); e.preventDefault(); }
+  if (key === 'p') togglePause();
+  if (key === 'm') toggleSound();
+});
+addEventListener('keyup', e => {
+  const key = e.key.toLowerCase();
+  if (KEYS[key]) held[KEYS[key]] = false;
+});
+
+// A mouse puts the ship under the pointer. A finger would hide the ship,
+// so with touch the ship moves by the same amount as the finger instead.
+let press = null;                               // where and when a press began
+canvas.addEventListener('pointerdown', e => {
+  press = { x: e.clientX, y: e.clientY, state };
+  if (state === 'playing' || state === 'intro') held.fire = true;
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}   // keep tracking outside the canvas
+});
+canvas.addEventListener('pointermove', e => {
+  if (state !== 'playing' && state !== 'intro') return;
+  const box = canvas.getBoundingClientRect();
+  const scale = W / box.width;
+  if (e.pointerType === 'mouse') {
+    moveShip((e.clientX - box.left) * scale, (e.clientY - box.top) * scale);
+  } else if (press) {
+    moveShip(ship.x + (e.clientX - press.x) * scale, ship.y + (e.clientY - press.y) * scale);
+    press.x = e.clientX;
+    press.y = e.clientY;
+  }
+});
+canvas.addEventListener('pointerup', () => {
+  // Only count a tap that began on this same screen. Otherwise letting go
+  // of the fire button just after losing would restart the game by accident.
+  if (press && press.state === state) action();
+  press = null;
+  held.fire = false;
+});
+canvas.addEventListener('pointercancel', () => { press = null; held.fire = false; });
+addEventListener('blur', () => {
+  for (const name in held) held[name] = false;
+  if (state === 'playing' || state === 'intro') togglePause();
+});
+const goBtn = document.getElementById('btnGo');
+goBtn.addEventListener('click', action);
+document.getElementById('btnPause').addEventListener('click', togglePause);
+
+function moveShip(x, y) {                        // stay in the lower part of the sky
+  ship.x = Math.max(20, Math.min(W - 20, x));
+  ship.y = Math.max(260, Math.min(H - 30, y));
+}
+
+// =====================================================================
+// 4. GAME STATES
+// =====================================================================
+function setState(next) {
+  state = next;
+  stateTime = 0;
+  goBtn.textContent = { menu: 'Start', intro: 'Get ready', playing: 'Playing', paused: 'Resume', over: 'Again', won: 'Again' }[next];
+}
+
+function action() {
+  if (state === 'paused') togglePause();
+  else if (state === 'menu') newGame();
+  else if ((state === 'over' || state === 'won') && stateTime > 0.8) newGame();
+}
+
+function newGame() {
+  wave = 0;
+  kills = 0;
+  lives = 3;
+  score = 0;
+  capsules = [];
+  Object.assign(ship, { x: W / 2, y: 540, weapon: 1, safe: 0, fireTimer: 0 });
+  startWave();
+  soundStart();
+}
+
+let resumeTo = 'playing';                        // what to go back to after a pause
+function togglePause() {
+  if (state === 'playing' || state === 'intro') { resumeTo = state; setState('paused'); }
+  else if (state === 'paused') setState(resumeTo);
+}
+
+function endGame(result) {
+  setState(result);
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('jp-best', best); } catch (e) {}
+  }
+  if (result === 'won') soundWin(); else soundGameOver();
+}
+
+// =====================================================================
+// 5. MATHS HELPERS
+// =====================================================================
+
+// Do two circles touch? They do if their centres are closer together
+// than their two radii added up.
+function touching(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r;
+}
+
+// A velocity that travels from one thing toward another at a given speed
+function aimAt(from, to, speed) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const distance = Math.hypot(dx, dy) || 1;      // "|| 1" avoids dividing by zero
+  return { vx: dx / distance * speed, vy: dy / distance * speed };
+}
+
+function move(thing, dt) {
+  thing.x += thing.vx * dt;
+  thing.y += thing.vy * dt;
+}
+function onScreen(t) {
+  return t.x > -30 && t.x < W + 30 && t.y > -30 && t.y < H + 30;
+}
+
+// =====================================================================
+// 6. UPDATE: the rules
+// =====================================================================
+function update(dt) {
+  time += dt;
+  stateTime += dt;
+  if (state === 'paused') return;
+  shake = Math.max(0, shake - 30 * dt);
+  for (const s of sparks) { move(s, dt); s.life -= dt; }
+  sparks = sparks.filter(s => s.life > 0);
+  if (state !== 'intro' && state !== 'playing') return;
+
+  updateShip(dt);
+  for (const s of shots) move(s, dt);
+  shots = shots.filter(onScreen);
+  updateCapsules(dt);
+  if (state === 'intro') {
+    if (stateTime > 1.6) setState('playing');
+    return;
+  }
+
+  // Bring in the creatures whose time has come
+  waveTime += dt;
+  for (const s of spawnList) if (s.at <= waveTime) spawn(s.kind);
+  spawnList = spawnList.filter(s => s.at > waveTime);
+
+  for (const e of enemies) {
+    e.age += dt;
+    e.flash -= dt;
+    BRAINS[e.kind](e, dt);
+  }
+  for (const s of spits) move(s, dt);
+  spits = spits.filter(onScreen);
+
+  shotsHitEnemies();
+  shipGetsHit();
+
+  if (state === 'playing' && spawnList.length === 0 && enemies.length === 0) waveCleared();
+}
+
+function updateShip(dt) {
+  ship.safe -= dt;
+  let dx = held.right - held.left;               // true counts as 1, false as 0
+  let dy = held.down - held.up;
+  if (dx && dy) { dx *= 0.707; dy *= 0.707; }    // or diagonals would be faster
+  if (dx || dy) moveShip(ship.x + dx * ship.speed * dt, ship.y + dy * ship.speed * dt);
+
+  ship.fireTimer -= dt;
+  if (held.fire && ship.fireTimer <= 0) {
+    ship.fireTimer = FIRE_WAIT;
+    const add = (offset, vx) => shots.push({ x: ship.x + offset, y: ship.y - 22, r: 5, vx, vy: -560 });
+    if (ship.weapon === 1) add(0, 0);
+    if (ship.weapon === 2) { add(-9, 0); add(9, 0); }
+    if (ship.weapon === 3) { add(0, 0); add(-10, -70); add(10, 70); }
+    soundShot();
+  }
+}
+
+// --- How each creature thinks. One small function for each kind. ---
+const BRAINS = {
+  // Drift down in a wave pattern
+  jelly(e, dt) {
+    e.y += (70 + wave * 4) * dt;
+    e.x = e.startX + Math.sin(e.age * 2) * 45;
+    if (e.y > H + 30) e.y = -30;                 // missed it? it comes back
+  },
+
+  // Enter, stop and take aim, then dive at where the ship was
+  squid(e, dt) {
+    if (e.mode === 'enter') {
+      e.y += 130 * dt;
+      if (e.y > 110) { e.mode = 'aim'; e.timer = 0.8; }
+    } else if (e.mode === 'aim') {
+      e.timer -= dt;
+      if (e.timer <= 0) { e.mode = 'dive'; Object.assign(e, aimAt(e, ship, 300 + wave * 8)); }
+    } else {
+      move(e, dt);
+      if (!onScreen(e)) { e.mode = 'enter'; e.x = 50 + Math.random() * (W - 100); e.y = -30; }
+    }
+  },
+
+  // Float from side to side near the top and spit at the ship
+  puffer(e, dt) {
+    if (e.y < 90) e.y += 80 * dt;
+    e.x = W / 2 + (e.startX - W / 2) * Math.cos(e.age * 0.8);
+    e.timer -= dt;
+    if (e.timer <= 0) {
+      e.timer = 1.9;
+      spit(e, aimAt(e, ship, 190));
+    }
+  },
+
+  // Two moods: calm, then angry at half health
+  queen(e, dt) {
+    if (e.y < 165) { e.y += 70 * dt; e.age = 0; return; }
+    e.x = W / 2 + Math.sin(e.age * 0.7) * 130;
+    if (!e.angry && e.health <= e.fullHealth / 2) {
+      e.angry = true;
+      shake = 10;
+      soundQueen();
+    }
+    e.timer -= dt;
+    if (e.timer > 0) return;
+    if (!e.angry) {
+      e.timer = 1.5;
+      fan(e, 7);
+    } else {
+      e.timer = 1.1;
+      e.turn = (e.turn || 0) + 1;                // take the attacks in order
+      if (e.turn % 3 === 0) { spawn('jelly', e.x - 60, e.y); spawn('jelly', e.x + 60, e.y); }
+      else if (e.turn % 3 === 1) ring(e, 14);
+      else for (const speed of [170, 210, 250]) spit(e, aimAt(e, ship, speed));
+    }
+  }
+};
+
+function spit(e, velocity) {
+  spits.push({ x: e.x, y: e.y + e.r * 0.5, r: 6, ...velocity });
+}
+function fan(e, count) {                         // bullets spread out downward
+  for (let i = 0; i < count; i++) {
+    const angle = Math.PI * (0.2 + 0.6 * i / (count - 1));
+    spit(e, { vx: Math.cos(angle) * 180, vy: Math.sin(angle) * 180 });
+  }
+}
+function ring(e, count) {                        // bullets in every direction
+  for (let i = 0; i < count; i++) {
+    const angle = Math.PI * 2 * i / count + e.age;
+    spit(e, { vx: Math.cos(angle) * 150, vy: Math.sin(angle) * 150 });
+  }
+}
+
+function shotsHitEnemies() {
+  for (const s of shots) {
+    const e = enemies.find(e => e.health > 0 && touching(s, e));
+    if (!e) continue;
+    s.used = true;
+    e.health--;
+    e.flash = 0.07;                              // blink white
+    if (e.health === 0) defeat(e);
+  }
+  shots = shots.filter(s => !s.used);
+  enemies = enemies.filter(e => e.health > 0);
+}
+
+function defeat(e) {
+  score += CREATURES[e.kind].points;
+  kills++;
+  burst(e.x, e.y, CREATURES[e.kind].color, e.kind === 'queen' ? 70 : 14);
+  soundPop();
+  if (kills % DROP_EVERY === 0) capsules.push({ x: e.x, y: e.y, r: 14, vx: 0, vy: 100 });
+  if (e.kind === 'queen') {                      // her helpers leave with her
+    shake = 16;
+    spits = [];
+    spawnList = [];
+    for (const other of enemies) if (other !== e) { burst(other.x, other.y, CREATURES[other.kind].color, 10); other.health = 0; }
+    lives = Math.min(MAX_LIVES, lives + 1);
+  }
+}
+
+function burst(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2, speed = 40 + Math.random() * 200;
+    sparks.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, size: 2 + Math.random() * 4, life: 0.3 + Math.random() * 0.4, color });
+  }
+}
+
+function shipGetsHit() {
+  if (ship.safe > 0) return;                     // still blinking from the last hit
+  const spitHit = spits.find(s => touching(s, ship));
+  if (!spitHit && !enemies.some(e => touching(e, ship))) return;
+  spits = spits.filter(s => s !== spitHit);
+  lives--;
+  ship.weapon = Math.max(1, ship.weapon - 1);
+  ship.safe = SAFE_SECONDS;
+  shake = 12;
+  burst(ship.x, ship.y, '#fff5ee', 24);
+  if (lives === 0) endGame('over'); else soundHurt();
+}
+
+function updateCapsules(dt) {
+  capsules = capsules.filter(c => {
+    move(c, dt);
+    if (Math.hypot(c.x - ship.x, c.y - ship.y) < 34) {       // easy to catch
+      if (ship.weapon < MAX_WEAPON) ship.weapon++;
+      else lives = Math.min(MAX_LIVES, lives + 1);
+      score += 25;
+      soundPower();
+      return false;
+    }
+    return c.y < H + 20;
+  });
+}
+
+function waveCleared() {
+  score += 100;
+  if (wave === WAVES.length - 1) { endGame('won'); return; }
+  wave++;
+  startWave();
+  soundWave();
+}
+
+// =====================================================================
+// 7. RENDER: draw everything, back to front
+// =====================================================================
+// Three layers of stars. Near ones are bigger and move faster than far ones,
+// which makes the sky look deep. This is called "parallax".
+const stars = Array.from({ length: 70 }, (_, i) => {
+  const layer = 1 + i % 3;
+  return { x: Math.random() * W, y: Math.random() * H, size: layer * 0.8, speed: layer * 22 };
+});
+
+function circle(x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+}
+function shape(color, ...points) {               // a filled shape from x, y pairs
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+  ctx.fill();
+}
+function eyes(x, y, gap, r, angry) {
+  for (const side of [-1, 1]) {
+    circle(x + gap * side, y, r, '#fff');
+    circle(x + gap * side, y + r * 0.25, r * 0.5, '#2a0716');
+    if (angry) {
+      ctx.strokeStyle = '#2a0716'; ctx.lineWidth = r * 0.5;
+      ctx.beginPath(); ctx.moveTo(x + (gap + r) * side, y - r * 1.5); ctx.lineTo(x + (gap - r) * side, y - r * 0.6); ctx.stroke();
+    }
+  }
+}
+
+function drawSky() {
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#2a0716');
+  sky.addColorStop(1, '#8a2342');
+  ctx.fillStyle = sky;
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+  circle(390, 170, 46, '#a8385a');               // a planet with a shadow and a ring
+  circle(400, 178, 40, '#8f2c4c');
+  ctx.strokeStyle = '#d97a8a66'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.ellipse(390, 170, 74, 15, -0.35, 0, Math.PI * 2); ctx.stroke();
+  for (const s of stars) circle(s.x, (s.y + time * s.speed) % H, s.size, '#ffe3d6');
+}
+
+function drawJelly(e, color) {                   // also used for the queen
+  const { x, y, r } = e;
+  ctx.strokeStyle = color; ctx.lineWidth = r * 0.17; ctx.lineCap = 'round';
+  for (let i = -2; i <= 2; i++) {                // wavy arms
+    ctx.beginPath(); ctx.moveTo(x + i * r * 0.36, y + r * 0.2);
+    ctx.quadraticCurveTo(x + i * r * 0.36 + Math.sin(time * 5 + i) * r * 0.3, y + r * 0.7, x + i * r * 0.36, y + r * 1.15);
+    ctx.stroke();
+  }
+  ctx.fillStyle = color;                         // round head, flat at the bottom
+  ctx.beginPath(); ctx.arc(x, y, r, Math.PI, 0); ctx.quadraticCurveTo(x, y + r * 0.8, x - r, y); ctx.fill();
+  ctx.fillStyle = '#ffffff55';
+  ctx.beginPath(); ctx.ellipse(x - r * 0.4, y - r * 0.6, r * 0.28, r * 0.15, -0.6, 0, Math.PI * 2); ctx.fill();
+  eyes(x, y - r * 0.15, r * 0.36, r * 0.2, e.angry);
+}
+
+const DRAW = {
+  jelly: drawJelly,
+  squid(e, color) {
+    ctx.save();                                  // turn the drawing to face the dive
+    ctx.translate(e.x, e.y);
+    if (e.mode === 'dive') ctx.rotate(Math.atan2(e.vy, e.vx) - Math.PI / 2);
+    if (e.mode === 'aim') ctx.translate(Math.sin(time * 50) * 1.5, 0);      // tremble
+    ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    for (const i of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(i * 6, -6); ctx.lineTo(i * 9, -22 + Math.sin(time * 9 + i) * 3); ctx.stroke(); }
+    shape(color, -15, -4, 0, 22, 15, -4, 8, -11, -8, -11);
+    eyes(0, -2, 6, 3.5, e.mode !== 'enter');
+    ctx.restore();
+  },
+  puffer(e, color) {
+    const r = e.r * (e.timer < 0.4 ? 1.15 : 1);  // puffs up just before spitting
+    for (let i = 0; i < 12; i++) {
+      const a = Math.PI * 2 * i / 12, b = 0.16;
+      shape('#4d93cf', e.x + Math.cos(a - b) * r * 0.9, e.y + Math.sin(a - b) * r * 0.9, e.x + Math.cos(a) * (r + 7), e.y + Math.sin(a) * (r + 7), e.x + Math.cos(a + b) * r * 0.9, e.y + Math.sin(a + b) * r * 0.9);
+    }
+    circle(e.x, e.y, r, color);
+    eyes(e.x, e.y - 4, 7, 4.5, false);
+    circle(e.x, e.y + 9, e.timer < 0.4 ? 5 : 3, '#2a0716');
+  },
+  queen(e, color) {
+    drawJelly(e, color);
+    const { x, y, r } = e;
+    shape('#ffd45e', x - 24, y - r + 6, x - 28, y - r - 22, x - 12, y - r - 8, x, y - r - 28, x + 12, y - r - 8, x + 28, y - r - 22, x + 24, y - r + 6);
+    ctx.fillStyle = '#0006'; ctx.fillRect(90, 66, 300, 10);                // health bar
+    ctx.fillStyle = e.angry ? '#ff7a4d' : '#7cf0cf'; ctx.fillRect(90, 66, 300 * Math.max(0, e.health) / e.fullHealth, 10);
+  }
+};
+
+function drawShip() {
+  if (state === 'over') return;
+  if (ship.safe > 0 && Math.sin(time * 30) > 0) return;       // blink while safe
+  const { x, y } = ship;
+  shape('#ffb347', x - 6, y + 14, x, y + 26 + Math.random() * 8, x + 6, y + 14);    // flame
+  shape('#e8604c', x - 7, y - 2, x - 22, y + 16, x - 7, y + 13);                     // wings
+  shape('#e8604c', x + 7, y - 2, x + 22, y + 16, x + 7, y + 13);
+  ctx.fillStyle = '#fff5ee';                                                        // body
+  ctx.beginPath(); ctx.moveTo(x, y - 25); ctx.quadraticCurveTo(x + 14, y - 4, x + 8, y + 16);
+  ctx.lineTo(x - 8, y + 16); ctx.quadraticCurveTo(x - 14, y - 4, x, y - 25); ctx.fill();
+  circle(x, y - 3, 5.5, '#3a93b8');                                                 // window
+  circle(x - 1.5, y - 5, 2, '#c9f0ff');
+}
+
+function drawText(text, x, y, size, align = 'center', color = '#fff5ee') {
+  ctx.font = `400 ${size}px "Lilita One", system-ui, sans-serif`;
+  ctx.textAlign = align;
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+function drawMessage(title, line) {
+  ctx.fillStyle = '#2a0716d9';
+  ctx.beginPath(); ctx.roundRect(50, 250, W - 100, 122, 18); ctx.fill();
+  drawText(title, W / 2, 306, 40, 'center', '#7cf0cf');
+  drawText(line, W / 2, 344, 18);
+}
+
+function render() {
+  ctx.save();
+  if (shake > 0 && !calm) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  drawSky();
+  for (const c of capsules) {
+    circle(c.x, c.y, 15 + Math.sin(time * 6) * 2, '#7cf0cf55');
+    circle(c.x, c.y, 12, '#7cf0cf');
+    shape('#0d3b30', c.x, c.y - 7, c.x + 7, c.y + 1, c.x + 3, c.y + 1, c.x + 3, c.y + 7, c.x - 3, c.y + 7, c.x - 3, c.y + 1, c.x - 7, c.y + 1);
+  }
+  for (const s of shots) { ctx.fillStyle = '#d8fff3'; ctx.beginPath(); ctx.roundRect(s.x - 2.5, s.y - 9, 5, 18, 3); ctx.fill(); }
+  for (const e of enemies) DRAW[e.kind](e, e.flash > 0 ? '#ffffff' : CREATURES[e.kind].color);
+  drawShip();
+  for (const s of spits) { circle(s.x, s.y, s.r + 1.5, '#ff7a2e'); circle(s.x, s.y, s.r - 2, '#fff2c9'); }
+  for (const s of sparks) { ctx.fillStyle = s.color; ctx.fillRect(s.x, s.y, s.size, s.size); }
+  ctx.restore();
+
+  drawText('Score ' + score, 14, 32, 21, 'left');
+  drawText('Best ' + best, 14, 52, 14, 'left', '#ffd3cf');
+  drawText('Wave ' + (wave + 1) + ' of ' + WAVES.length, W / 2, 32, 18);
+  drawText('Lives ' + lives, W - 14, 32, 21, 'right');
+  drawText('Weapon ' + ship.weapon, W - 14, 52, 14, 'right', '#7cf0cf');
+
+  const queenNext = WAVES[wave].some(g => g.kind === 'queen');
+  if (state === 'menu') drawMessage('Jelly patrol', 'Click or press Space to start');
+  if (state === 'intro') drawMessage('Wave ' + (wave + 1), queenNext ? 'The jelly queen is coming!' : 'Get ready');
+  if (state === 'paused') drawMessage('Paused', 'Click or press Space to go on');
+  if (state === 'over') drawMessage('Game over', 'Score ' + score + '. Click or Space to retry');
+  if (state === 'won') drawMessage('You win!', 'Score ' + score + '. Click or Space to replay');
+}
+
+// =====================================================================
+// 8. SOUND: every sound is made with code (explained in Falling blocks)
+// =====================================================================
+let audio = null;
+let soundOn = true;
+try { soundOn = localStorage.getItem('jp-sound') !== 'off'; } catch (e) {}
+
+function playTone(from, to, length, type, volume, delay = 0) {
+  if (!soundOn) return;
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    const begin = audio.currentTime + delay;
+    const tone = audio.createOscillator();
+    const gain = audio.createGain();
+    tone.type = type;
+    tone.frequency.setValueAtTime(from, begin);
+    tone.frequency.exponentialRampToValueAtTime(to, begin + length);
+    gain.gain.setValueAtTime(volume, begin);
+    gain.gain.exponentialRampToValueAtTime(0.001, begin + length);
+    tone.connect(gain);
+    gain.connect(audio.destination);
+    tone.start(begin);
+    tone.stop(begin + length);
+  } catch (e) {}                                 // no sound? keep playing anyway
+}
+function soundStart() { playTone(330, 440, 0.12, 'triangle', 0.22); playTone(440, 660, 0.16, 'triangle', 0.22, 0.12); }
+function soundShot() { playTone(900, 350, 0.07, 'triangle', 0.06); }      // quiet: it plays a lot
+function soundPop() { playTone(420, 90, 0.16, 'square', 0.07); }
+function soundHurt() { playTone(250, 60, 0.35, 'sawtooth', 0.16); }
+function soundPower() { playTone(500, 800, 0.1, 'sine', 0.25); playTone(800, 1200, 0.16, 'sine', 0.25, 0.1); }
+function soundQueen() { playTone(110, 165, 0.4, 'sawtooth', 0.14); playTone(165, 110, 0.5, 'sawtooth', 0.14, 0.4); }
+function soundWave() { playTone(523, 523, 0.12, 'triangle', 0.22); playTone(784, 784, 0.22, 'triangle', 0.22, 0.12); }
+function soundGameOver() { playTone(300, 60, 0.7, 'sawtooth', 0.15); }
+function soundWin() { [523, 659, 784, 1047].forEach((note, i) => playTone(note, note, 0.2, 'triangle', 0.22, i * 0.11)); }
+
+const muteBtn = document.getElementById('btnMute');
+function showSound() { muteBtn.textContent = soundOn ? 'Sound: on' : 'Sound: off'; }
+function toggleSound() {
+  soundOn = !soundOn;
+  try { localStorage.setItem('jp-sound', soundOn ? 'on' : 'off'); } catch (e) {}
+  showSound();
+}
+muteBtn.addEventListener('click', toggleSound);
+showSound();
+
+// =====================================================================
+// 9. THE GAME LOOP: update, then render, about 60 times a second
+// =====================================================================
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
