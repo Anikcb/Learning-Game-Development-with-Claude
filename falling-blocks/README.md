@@ -1,6 +1,6 @@
 # Falling blocks
 
-Move left and right to dodge the crates falling from the sky. Survive as long as you can.
+Move left and right to dodge the crates falling from the sky, and catch coins for bonus points. Survive as long as you can.
 
 This guide explains how the game works and how its code works. It assumes you have never made a game.
 
@@ -17,6 +17,7 @@ Open `index.html` in any web browser by double-clicking it. There is nothing to 
 ## Rules
 
 - You score 10 points for every second you survive.
+- Each coin you catch adds 50 points.
 - Touching a crate ends the round.
 - Crates get faster and more frequent over time.
 - Your best score is saved in your browser.
@@ -53,6 +54,7 @@ This section creates the data that describes the game world.
 ```js
 const player = { x: W / 2 - 20, y: GROUND - 40, w: 40, h: 40, speed: 320 };
 let blocks = [];          // every falling crate lives in this list
+let coins = [];           // every falling coin lives in this list
 let state = 'menu';       // 'menu', 'playing' or 'over'
 let fallSpeed = 160;      // how fast crates fall; grows over time
 ```
@@ -105,6 +107,10 @@ player.x = Math.max(0, Math.min(W - player.w, player.x));
 
 A timer counts down. When it reaches zero, a new crate joins the list just above the screen, with a random position, size (26 to 56 pixels), colour and speed. Then the timer restarts.
 
+**Creating coins**
+
+Coins work the same way as crates: a list, a timer and a falling speed. The first coin appears after 2 seconds, then a new one every 2 to 4 seconds. Coins fall at 80% of the base speed.
+
 **Getting harder**
 
 ```js
@@ -130,26 +136,39 @@ The wait never drops below 0.18 seconds, but the fall speed has no limit.
 blocks = blocks.filter(b => b.y < H);
 ```
 
-This keeps only crates still on the screen. Without it the list would grow forever and slow the game down.
+This keeps only crates still on the screen, and coins are cleaned up the same way. Without it the list would grow forever and slow the game down.
 
 **Detecting a hit**
 
-The game treats the player and each crate as rectangles. They overlap only when **all four** checks are true:
+The game treats the player, crates and coins as rectangles. Two rectangles overlap only when **all four** checks are true:
 
 ```js
-p.x < b.x + b.w    // player's left side is left of the crate's right side
-p.x + p.w > b.x    // player's right side is right of the crate's left side
-p.y < b.y + b.h    // player's top is above the crate's bottom
-p.y + p.h > b.y    // player's bottom is below the crate's top
+function overlaps(a, b) {
+  return a.x < b.x + b.w &&   // a's left side is left of b's right side
+         a.x + a.w > b.x &&   // a's right side is right of b's left side
+         a.y < b.y + b.h &&   // a's top is above b's bottom
+         a.y + a.h > b.y;     // a's bottom is below b's top
+}
 ```
 
-The rectangle used for this check is the **hitbox**. The player is round, so a full-size square would count hits on its empty corners. The game uses a smaller one, 28 x 32 instead of 40 x 40, so near misses feel fair.
+The same function is used for both, but the result is different: a crate ends the round, while a coin adds points and disappears.
+
+The rectangle used for this check is the **hitbox**. The game uses two sizes for the player, and both help you:
+
+- **Crates** use a smaller box, 28 x 32. The player is round, so a full-size square would count hits on its empty corners. Near misses feel fair.
+- **Coins** use the full 40 x 40 box, so they are easy to catch.
+
+**Why coins make the game better**
+
+Without coins, the only choice is where to hide. A coin gives you a reason to move into danger: is 50 points worth the risk? Designers call this **risk and reward**.
 
 ### 5. Render
 
-Each frame is painted from scratch, back to front: sky, hills, ground, crates, player, then text. Whatever is painted later covers what came before.
+Each frame is painted from scratch, back to front: sky, hills, ground, coins, crates, player, then text. Whatever is painted later covers what came before.
 
 There are no picture files. Everything is built from rectangles, circles and lines. The player's eyes look the way you move, it bobs as it walks, and its smile turns into a frown when you lose. Developers call small touches like these **juice**.
+
+The coin is a flat ellipse whose width shrinks and grows over time, which makes it look like it is spinning. Catching one shows a "+50" that floats up and disappears.
 
 ### 6. The game loop
 
@@ -174,6 +193,7 @@ Change one value in a text editor, save, then refresh the browser.
 | `speed: 320` | `speed: 500` | The player moves faster |
 | `fallSpeed += 12 * dt` | `fallSpeed += 30 * dt` | The game gets hard much sooner |
 | `26 + Math.random() * 30` | `50 + Math.random() * 40` | Bigger crates that are harder to dodge |
+| `COIN_POINTS = 50` | `COIN_POINTS = 200` | Coins matter more than surviving |
 
 `fallSpeed = 160` appears twice. Change the one inside `start()`, because it is the one used when a round begins.
 

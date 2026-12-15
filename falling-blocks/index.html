@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Falling blocks</title>
-<meta name="claude:search" content="A small browser arcade game where you move a little round creature left and right to dodge crates falling from a night sky. Your score rises the longer you survive and the crates speed up over time. It is a beginner's first game, with notes explaining the game loop, input, update, collision and drawing.">
+<meta name="claude:search" content="A small browser arcade game where you move a little round creature left and right to dodge crates falling from a night sky and catch coins for bonus points. Your score rises the longer you survive and the crates speed up over time. It is a beginner's first game, with notes explaining the game loop, input, update, collision and drawing.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -34,7 +34,7 @@ kbd{background:#0004;border-radius:6px;padding:1px 7px;font:inherit}
 <body>
 <main>
   <h1>Falling blocks</h1>
-  <p class="sub">Dodge the crates. Survive as long as you can.</p>
+  <p class="sub">Dodge the crates. Catch the coins. Survive as long as you can.</p>
 
   <div class="wrap">
     <div class="cab">
@@ -48,13 +48,13 @@ kbd{background:#0004;border-radius:6px;padding:1px 7px;font:inherit}
 
     <div class="notes">
       <h2>How to play</h2>
-      <p>Move with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>, or the buttons on a phone. Press <kbd>Space</kbd> to start or restart. Crates fall faster the longer you last.</p>
+      <p>Move with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>, or the buttons on a phone. Press <kbd>Space</kbd> to start or restart. Each coin is worth 50 points. Crates fall faster the longer you last.</p>
       <h2>What the code does each frame</h2>
       <ul class="loop">
         <li><b>1. Input:</b> check which keys or buttons are held down right now.</li>
-        <li><b>2. Update:</b> move the player, make crates fall, spawn new ones, add score, raise the speed.</li>
-        <li><b>3. Collision:</b> if a crate's box overlaps the player's box, the game is over.</li>
-        <li><b>4. Render:</b> clear the screen and draw the sky, crates, player and score.</li>
+        <li><b>2. Update:</b> move the player, make crates and coins fall, spawn new ones, add score, raise the speed.</li>
+        <li><b>3. Collision:</b> if a coin's box overlaps the player's box, you score. If a crate's does, the game is over.</li>
+        <li><b>4. Render:</b> clear the screen and draw the sky, coins, crates, player and score.</li>
       </ul>
       <p>That runs about 60 times a second. Open this file in a text editor to read the code: every part has a comment explaining it.</p>
     </div>
@@ -76,11 +76,16 @@ const GROUND = H - 40;                 // y position of the ground
 const player = { x: W / 2 - 20, y: GROUND - 40, w: 40, h: 40, speed: 320 };
 
 let blocks = [];          // every falling crate lives in this list
+let coins = [];           // every falling coin lives in this list
+let popups = [];          // the little "+50" texts that float up
 let state = 'menu';       // 'menu', 'playing' or 'over' (a tiny state machine)
 let score = 0;
 let best = 0;
 let fallSpeed = 160;      // how fast crates fall; grows over time
 let spawnTimer = 0;       // counts down to the next crate
+let coinTimer = 0;        // counts down to the next coin
+let coinCount = 0;        // coins caught this round
+const COIN_POINTS = 50;   // how much one coin is worth
 let time = 0;             // total time played, used for animation
 
 // Remember the best score in this browser (may not be allowed, so try/catch)
@@ -127,6 +132,10 @@ goBtn.addEventListener('click', () => { if (state !== 'playing') start(); });
 // =====================================================================
 function start() {
   blocks = [];
+  coins = [];
+  popups = [];
+  coinCount = 0;
+  coinTimer = 2;          // first coin appears after 2 seconds
   score = 0;
   fallSpeed = 160;
   spawnTimer = 0;
@@ -147,6 +156,12 @@ function gameOver() {
 // =====================================================================
 // 4. UPDATE: change the world a little. dt = seconds since last frame
 // =====================================================================
+// Do two rectangles overlap? All four checks must be true.
+function overlaps(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x &&
+         a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
 function update(dt) {
   time += dt;
   if (state !== 'playing') return;
@@ -176,16 +191,37 @@ function update(dt) {
     spawnTimer = Math.max(0.18, 0.9 - fallSpeed / 600);
   }
 
-  // Move every crate down
+  // Spawn a new coin every 2 to 4 seconds
+  coinTimer -= dt;
+  if (coinTimer <= 0) {
+    coins.push({ x: Math.random() * (W - 26), y: -26, w: 26, h: 26, speed: fallSpeed * 0.8 });
+    coinTimer = 2 + Math.random() * 2;
+  }
+
+  // Move every crate and coin down, and every popup up
   for (const b of blocks) b.y += b.speed * dt;
+  for (const c of coins) c.y += c.speed * dt;
+  for (const t of popups) { t.y -= 50 * dt; t.life -= dt; }
 
-  // Throw away crates that have fallen off the bottom
+  // Throw away things that have fallen off the bottom or faded out
   blocks = blocks.filter(b => b.y < H);
+  coins = coins.filter(c => c.y < H);
+  popups = popups.filter(t => t.life > 0);
 
-  // COLLISION: do two rectangles overlap? (shrunk a bit to feel fair)
+  // COINS: touching one scores points and removes it from the list.
+  // This uses the player's full size, so coins are easy to catch.
+  coins = coins.filter(c => {
+    if (!overlaps(player, c)) return true;    // not touched: keep it
+    score += COIN_POINTS;
+    coinCount++;
+    popups.push({ x: c.x + c.w / 2, y: player.y - 8, life: 0.8 });
+    return false;                             // caught: remove it
+  });
+
+  // CRATES: touching one ends the game (player shrunk a bit to feel fair)
   const p = { x: player.x + 6, y: player.y + 6, w: player.w - 12, h: player.h - 8 };
   for (const b of blocks) {
-    if (p.x < b.x + b.w && p.x + p.w > b.x && p.y < b.y + b.h && p.y + p.h > b.y) {
+    if (overlaps(p, b)) {
       gameOver();
       break;
     }
@@ -267,6 +303,17 @@ function drawBlock(b) {
   ctx.stroke();
 }
 
+function drawCoin(c) {
+  // Squashing the width over time makes the coin look like it is spinning
+  const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+  const squash = 0.25 + 0.75 * Math.abs(Math.cos(time * 4));
+  ctx.fillStyle = '#ffb300';
+  ctx.strokeStyle = '#fff3b0';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(cx, cy, (c.w / 2 - 2) * squash, c.h / 2 - 2, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+}
+
 function drawText(text, x, y, size, color, align = 'center') {
   ctx.font = `800 ${size}px "Baloo 2", system-ui, sans-serif`;
   ctx.textAlign = align;
@@ -278,10 +325,13 @@ function drawText(text, x, y, size, color, align = 'center') {
 
 function render() {
   drawBackground();
+  for (const c of coins) drawCoin(c);
   for (const b of blocks) drawBlock(b);
   drawPlayer();
+  for (const t of popups) drawText('+' + COIN_POINTS, t.x, t.y, 22, '#ffcf3f');
 
   drawText('Score ' + Math.floor(score), 14, 36, 24, '#fff', 'left');
+  drawText('Coins ' + coinCount, 14, 62, 18, '#ffcf3f', 'left');
   drawText('Best ' + Math.floor(best), W - 14, 36, 20, '#ffcf3f', 'right');
 
   if (state === 'menu') {
