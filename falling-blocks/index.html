@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falling blocks</title>
+<meta name="claude:search" content="A small browser arcade game where you move a little round creature left and right to dodge crates falling from a night sky. Your score rises the longer you survive and the crates speed up over time. It is a beginner's first game, with notes explaining the game loop, input, update, collision and drawing.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#2b1d4f,#170f2e);--panel:light-dark(#3b2a6b,#241a45);--ink:#f6f0ff;--soft:#c9bdf0;--acc:#ffcf3f;--hot:#ff6b6b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Baloo 2",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0 0 4px;font-weight:800}
+.sub{color:var(--soft);margin:0 0 18px}
+.wrap{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.cab{background:var(--panel);border-radius:22px;padding:12px;box-shadow:0 0 0 4px #000a,0 18px 40px #0008}
+canvas{display:block;width:100%;aspect-ratio:2/3;border-radius:14px;background:#120a26;touch-action:none}
+.pad{display:flex;gap:10px;margin-top:10px}
+.pad button{flex:1;height:56px;font:700 22px "Baloo 2",sans-serif;border:0;border-radius:14px;background:#5b46a8;color:#fff;cursor:pointer;user-select:none;-webkit-user-select:none}
+.pad button:active{background:var(--acc);color:#2b1d4f}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+h2{font-size:22px;margin:0 0 8px}
+.notes p{margin:0 0 12px;max-width:62ch}
+.loop{display:grid;gap:8px;margin:0 0 16px;padding:0;list-style:none}
+.loop li{background:var(--panel);border-radius:12px;padding:10px 14px}
+.loop b{color:var(--acc)}
+kbd{background:#0004;border-radius:6px;padding:1px 7px;font:inherit}
+</style>
+</head>
+<body>
+<main>
+  <h1>Falling blocks</h1>
+  <p class="sub">Dodge the crates. Survive as long as you can.</p>
+
+  <div class="wrap">
+    <div class="cab">
+      <canvas id="game" width="400" height="600"></canvas>
+      <div class="pad">
+        <button id="btnL" aria-label="Move left">◀</button>
+        <button id="btnGo">Start</button>
+        <button id="btnR" aria-label="Move right">▶</button>
+      </div>
+    </div>
+
+    <div class="notes">
+      <h2>How to play</h2>
+      <p>Move with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>, or the buttons on a phone. Press <kbd>Space</kbd> to start or restart. Crates fall faster the longer you last.</p>
+      <h2>What the code does each frame</h2>
+      <ul class="loop">
+        <li><b>1. Input:</b> check which keys or buttons are held down right now.</li>
+        <li><b>2. Update:</b> move the player, make crates fall, spawn new ones, add score, raise the speed.</li>
+        <li><b>3. Collision:</b> if a crate's box overlaps the player's box, the game is over.</li>
+        <li><b>4. Render:</b> clear the screen and draw the sky, crates, player and score.</li>
+      </ul>
+      <p>That runs about 60 times a second. Open this file in a text editor to read the code: every part has a comment explaining it.</p>
+    </div>
+  </div>
+</main>
+
+<script>
+{
+// =====================================================================
+// 1. SETUP: get the canvas (our drawing surface) and set up game data
+// =====================================================================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');   // ctx is the "pen" we draw with
+const W = canvas.width;                // 400 pixels wide
+const H = canvas.height;               // 600 pixels tall
+const GROUND = H - 40;                 // y position of the ground
+
+// The player: a position, a size and a speed (pixels per second)
+const player = { x: W / 2 - 20, y: GROUND - 40, w: 40, h: 40, speed: 320 };
+
+let blocks = [];          // every falling crate lives in this list
+let state = 'menu';       // 'menu', 'playing' or 'over' (a tiny state machine)
+let score = 0;
+let best = 0;
+let fallSpeed = 160;      // how fast crates fall; grows over time
+let spawnTimer = 0;       // counts down to the next crate
+let time = 0;             // total time played, used for animation
+
+// Remember the best score in this browser (may not be allowed, so try/catch)
+try { best = Number(localStorage.getItem('fb-best')) || 0; } catch (e) {}
+
+// Background stars, made once at random positions
+const stars = Array.from({ length: 50 }, () => ({
+  x: Math.random() * W, y: Math.random() * (GROUND - 80), r: Math.random() * 1.6 + 0.4
+}));
+
+// =====================================================================
+// 2. INPUT: remember which directions are being held
+// =====================================================================
+const held = { left: false, right: false };
+
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'a') held.left = true;
+  if (e.key === 'ArrowRight' || e.key === 'd') held.right = true;
+  if (e.key === ' ' || e.key === 'Enter') {
+    if (state !== 'playing') start();
+    e.preventDefault();               // stop Space from scrolling the page
+  }
+  if (e.key.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'a') held.left = false;
+  if (e.key === 'ArrowRight' || e.key === 'd') held.right = false;
+});
+
+// On-screen buttons for phones: press = held, release = not held
+function holdButton(id, dir) {
+  const b = document.getElementById(id);
+  b.addEventListener('pointerdown', e => { held[dir] = true; e.preventDefault(); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel'])
+    b.addEventListener(ev, () => { held[dir] = false; });
+}
+holdButton('btnL', 'left');
+holdButton('btnR', 'right');
+const goBtn = document.getElementById('btnGo');
+goBtn.addEventListener('click', () => { if (state !== 'playing') start(); });
+
+// =====================================================================
+// 3. GAME STATE CHANGES: start and game over
+// =====================================================================
+function start() {
+  blocks = [];
+  score = 0;
+  fallSpeed = 160;
+  spawnTimer = 0;
+  player.x = W / 2 - player.w / 2;
+  state = 'playing';
+  goBtn.textContent = '…';
+}
+
+function gameOver() {
+  state = 'over';
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('fb-best', best); } catch (e) {}
+  }
+  goBtn.textContent = 'Again';
+}
+
+// =====================================================================
+// 4. UPDATE: change the world a little. dt = seconds since last frame
+// =====================================================================
+function update(dt) {
+  time += dt;
+  if (state !== 'playing') return;
+
+  // Move the player, then keep them inside the screen
+  if (held.left)  player.x -= player.speed * dt;
+  if (held.right) player.x += player.speed * dt;
+  player.x = Math.max(0, Math.min(W - player.w, player.x));
+
+  // Make the game harder over time
+  fallSpeed += 12 * dt;
+  score += dt * 10;
+
+  // Spawn a new crate when the timer runs out
+  spawnTimer -= dt;
+  if (spawnTimer <= 0) {
+    const size = 26 + Math.random() * 30;
+    blocks.push({
+      x: Math.random() * (W - size),
+      y: -size,
+      w: size,
+      h: size,
+      speed: fallSpeed * (0.8 + Math.random() * 0.5),
+      hue: Math.floor(Math.random() * 360)
+    });
+    // Crates come more often as speed rises (but never faster than 0.18 s)
+    spawnTimer = Math.max(0.18, 0.9 - fallSpeed / 600);
+  }
+
+  // Move every crate down
+  for (const b of blocks) b.y += b.speed * dt;
+
+  // Throw away crates that have fallen off the bottom
+  blocks = blocks.filter(b => b.y < H);
+
+  // COLLISION: do two rectangles overlap? (shrunk a bit to feel fair)
+  const p = { x: player.x + 6, y: player.y + 6, w: player.w - 12, h: player.h - 8 };
+  for (const b of blocks) {
+    if (p.x < b.x + b.w && p.x + p.w > b.x && p.y < b.y + b.h && p.y + p.h > b.y) {
+      gameOver();
+      break;
+    }
+  }
+}
+
+// =====================================================================
+// 5. RENDER: draw everything for this frame
+// =====================================================================
+function drawBackground() {
+  // Night sky: a vertical gradient
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#120a26');
+  sky.addColorStop(1, '#4b2a7a');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // Twinkling stars
+  for (const s of stars) {
+    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 2 + s.x);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Moon
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath(); ctx.arc(320, 90, 30, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#120a26';
+  ctx.beginPath(); ctx.arc(334, 80, 28, 0, Math.PI * 2); ctx.fill();
+
+  // Hills and ground
+  ctx.fillStyle = '#2d1a52';
+  ctx.beginPath(); ctx.moveTo(0, GROUND);
+  for (let x = 0; x <= W; x += 20) ctx.lineTo(x, GROUND - 40 - 20 * Math.sin(x / 60));
+  ctx.lineTo(W, GROUND); ctx.fill();
+  ctx.fillStyle = '#3fbf7f';
+  ctx.fillRect(0, GROUND, W, 8);
+  ctx.fillStyle = '#5a3a2a';
+  ctx.fillRect(0, GROUND + 8, W, H - GROUND);
+}
+
+function drawPlayer() {
+  const { x, y, w, h } = player;
+  const bob = state === 'playing' && (held.left || held.right) ? Math.sin(time * 20) * 2 : 0;
+  const cx = x + w / 2, cy = y + h / 2 + bob;
+
+  // Body: a round yellow creature
+  ctx.fillStyle = '#ffcf3f';
+  ctx.beginPath(); ctx.ellipse(cx, cy, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.fill();
+  // Feet
+  ctx.fillStyle = '#e08a1e';
+  ctx.fillRect(cx - 14, y + h - 4 + bob, 10, 6);
+  ctx.fillRect(cx + 4, y + h - 4 + bob, 10, 6);
+  // Eyes look in the direction we move
+  const look = held.left ? -3 : held.right ? 3 : 0;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(cx - 8, cy - 4, 6, 0, Math.PI * 2); ctx.arc(cx + 8, cy - 4, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2b1d4f';
+  ctx.beginPath(); ctx.arc(cx - 8 + look, cy - 4, 3, 0, Math.PI * 2); ctx.arc(cx + 8 + look, cy - 4, 3, 0, Math.PI * 2); ctx.fill();
+  // Worried mouth when the game is over, smile otherwise
+  ctx.strokeStyle = '#2b1d4f'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  if (state === 'over') ctx.arc(cx, cy + 12, 5, Math.PI, 0);
+  else ctx.arc(cx, cy + 6, 5, 0, Math.PI);
+  ctx.stroke();
+}
+
+function drawBlock(b) {
+  // A wooden-looking crate with a coloured tint
+  ctx.fillStyle = `hsl(${b.hue} 65% 55%)`;
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.strokeStyle = `hsl(${b.hue} 60% 30%)`;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3);
+  ctx.beginPath();                       // the cross on the crate
+  ctx.moveTo(b.x + 3, b.y + 3); ctx.lineTo(b.x + b.w - 3, b.y + b.h - 3);
+  ctx.moveTo(b.x + b.w - 3, b.y + 3); ctx.lineTo(b.x + 3, b.y + b.h - 3);
+  ctx.stroke();
+}
+
+function drawText(text, x, y, size, color, align = 'center') {
+  ctx.font = `800 ${size}px "Baloo 2", system-ui, sans-serif`;
+  ctx.textAlign = align;
+  ctx.fillStyle = '#0008';
+  ctx.fillText(text, x + 2, y + 3);      // shadow
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+function render() {
+  drawBackground();
+  for (const b of blocks) drawBlock(b);
+  drawPlayer();
+
+  drawText('Score ' + Math.floor(score), 14, 36, 24, '#fff', 'left');
+  drawText('Best ' + Math.floor(best), W - 14, 36, 20, '#ffcf3f', 'right');
+
+  if (state === 'menu') {
+    drawText('Falling blocks', W / 2, 230, 44, '#ffcf3f');
+    drawText('Press Space or Start', W / 2, 280, 22, '#fff');
+  }
+  if (state === 'over') {
+    drawText('Game over', W / 2, 230, 48, '#ff6b6b');
+    drawText('Score ' + Math.floor(score), W / 2, 280, 28, '#fff');
+    drawText('Space or Again to retry', W / 2, 320, 20, '#c9bdf0');
+  }
+}
+
+// =====================================================================
+// 6. THE GAME LOOP: runs once per screen refresh (about 60 times/second)
+// =====================================================================
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);  // seconds since last frame
+  last = now;
+  update(dt);   // change the world
+  render();     // draw the world
+  requestAnimationFrame(loop);   // ask the browser to call loop again
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
