@@ -21,6 +21,7 @@ h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0 0 4px;font-weight:80
 canvas{display:block;width:100%;aspect-ratio:2/3;border-radius:14px;background:#120a26;touch-action:none}
 .pad{display:flex;gap:10px;margin-top:10px}
 .pad button{flex:1;height:56px;font:700 22px "Baloo 2",sans-serif;border:0;border-radius:14px;background:#5b46a8;color:#fff;cursor:pointer;user-select:none;-webkit-user-select:none}
+.mute{display:block;width:100%;min-height:44px;margin-top:10px;font:500 16px "Baloo 2",sans-serif;border:0;border-radius:14px;background:#0004;color:var(--ink);cursor:pointer}
 .pad button:active{background:var(--acc);color:#2b1d4f}
 button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 h2{font-size:22px;margin:0 0 8px}
@@ -44,11 +45,12 @@ kbd{background:#0004;border-radius:6px;padding:1px 7px;font:inherit}
         <button id="btnGo">Start</button>
         <button id="btnR" aria-label="Move right">▶</button>
       </div>
+      <button id="btnMute" class="mute">Sound: on</button>
     </div>
 
     <div class="notes">
       <h2>How to play</h2>
-      <p>Move with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>, or the buttons on a phone. Press <kbd>Space</kbd> to start or restart. Each coin is worth 50 points. Crates fall faster the longer you last.</p>
+      <p>Move with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>, or the buttons on a phone. Press <kbd>Space</kbd> to start or restart, and <kbd>M</kbd> to turn the sound on or off. Each coin is worth 50 points. Crates fall faster the longer you last.</p>
       <h2>What the code does each frame</h2>
       <ul class="loop">
         <li><b>1. Input:</b> check which keys or buttons are held down right now.</li>
@@ -104,6 +106,7 @@ const held = { left: false, right: false };
 addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') held.left = true;
   if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') held.right = true;
+  if (e.key.toLowerCase() === 'm' && !e.repeat) toggleSound();
   if (e.key === ' ' || e.key === 'Enter') {
     if (state !== 'playing') start();
     e.preventDefault();               // stop Space from scrolling the page
@@ -141,11 +144,13 @@ function start() {
   spawnTimer = 0;
   player.x = W / 2 - player.w / 2;
   state = 'playing';
+  soundStart();
   goBtn.textContent = '…';
 }
 
 function gameOver() {
   state = 'over';
+  soundGameOver();
   if (score > best) {
     best = score;
     try { localStorage.setItem('fb-best', best); } catch (e) {}
@@ -214,6 +219,7 @@ function update(dt) {
     if (!overlaps(player, c)) return true;    // not touched: keep it
     score += COIN_POINTS;
     coinCount++;
+    soundCoin();
     popups.push({ x: c.x + c.w / 2, y: player.y - 8, life: 0.8 });
     return false;                             // caught: remove it
   });
@@ -357,6 +363,61 @@ function loop(now) {
   requestAnimationFrame(loop);   // ask the browser to call loop again
 }
 requestAnimationFrame(loop);
+
+// =====================================================================
+// 7. SOUND: made with code, so there are no audio files to load
+// =====================================================================
+let audio = null;         // the browser's sound maker, created on first use
+let soundOn = true;
+try { soundOn = localStorage.getItem('fb-sound') !== 'off'; } catch (e) {}
+
+// Play one tone that slides from one pitch to another.
+// Pitch is in hertz (higher = squeakier), length and delay are in seconds.
+function playTone(from, to, length, type, volume, delay = 0) {
+  if (!soundOn) return;
+  try {
+    // Browsers only allow sound after a click or key press. That is fine
+    // here, because the first sound plays when the player presses Start.
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+
+    const begin = audio.currentTime + delay;
+    const tone = audio.createOscillator();   // makes the tone
+    const gain = audio.createGain();         // controls how loud it is
+    tone.type = type;                        // wave shape: changes the character
+    tone.frequency.setValueAtTime(from, begin);
+    tone.frequency.exponentialRampToValueAtTime(to, begin + length);
+    gain.gain.setValueAtTime(volume, begin);
+    gain.gain.exponentialRampToValueAtTime(0.001, begin + length);  // fade out
+    tone.connect(gain);
+    gain.connect(audio.destination);         // send it to the speakers
+    tone.start(begin);
+    tone.stop(begin + length);
+  } catch (e) {}                             // no sound? keep playing anyway
+}
+
+function soundStart() {                      // two quick rising notes
+  playTone(330, 440, 0.12, 'triangle', 0.25);
+  playTone(440, 660, 0.18, 'triangle', 0.25, 0.12);
+}
+function soundCoin() {                       // a bright "ba-ding"
+  playTone(880, 880, 0.08, 'square', 0.08);
+  playTone(1320, 1320, 0.25, 'square', 0.08, 0.08);
+}
+function soundGameOver() {                   // a low falling buzz
+  playTone(300, 60, 0.6, 'sawtooth', 0.2);
+}
+
+// The button and the M key both switch sound on or off
+const muteBtn = document.getElementById('btnMute');
+function showSound() { muteBtn.textContent = soundOn ? 'Sound: on' : 'Sound: off'; }
+function toggleSound() {
+  soundOn = !soundOn;
+  try { localStorage.setItem('fb-sound', soundOn ? 'on' : 'off'); } catch (e) {}
+  showSound();
+}
+muteBtn.addEventListener('click', toggleSound);
+showSound();
 }
 </script>
 </body>

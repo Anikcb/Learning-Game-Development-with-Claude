@@ -13,6 +13,7 @@ Open `index.html` in any web browser by double-clicking it. There is nothing to 
 | Move left | Left arrow or A | Left button |
 | Move right | Right arrow or D | Right button |
 | Start or restart | Space or Enter | Middle button |
+| Sound on or off | M | Sound button |
 
 ## Rules
 
@@ -184,6 +185,37 @@ function loop(now) {
 
 `requestAnimationFrame` asks the browser to run the function again for the next frame. Browsers pause this in a hidden tab, so the first `dt` after you return could be huge and crates would jump. `Math.min(0.05, ...)` caps it to prevent that.
 
+### 7. Sound
+
+There are no audio files. The browser has a built-in sound maker, the **Web Audio API**, and the game uses it to create each sound from simple tones.
+
+```js
+playTone(from, to, length, type, volume, delay)
+```
+
+| Value | Meaning |
+|---|---|
+| `from`, `to` | Pitch in hertz at the beginning and end. Higher numbers sound squeakier |
+| `length` | How long the tone lasts, in seconds |
+| `type` | The shape of the sound wave: `triangle` is soft, `square` sounds like an old game console, `sawtooth` buzzes |
+| `volume` | How loud it starts. It then fades out |
+| `delay` | How long to wait before playing, so tones can follow each other |
+
+Inside `playTone`, an **oscillator** makes the tone, a **gain** controls its volume, and the result goes to the speakers:
+
+```mermaid
+flowchart LR
+    A[Oscillator<br>makes the tone] --> B[Gain<br>sets the volume] --> C[Speakers]
+```
+
+| Sound | When it plays | How it is made |
+|---|---|---|
+| Start | `start()` runs | Two rising notes |
+| Coin | A coin is caught | Two high notes, the second higher |
+| Game over | `gameOver()` runs | One note sliding from 300 down to 60 hertz |
+
+Browsers block sound until you click or press a key, so that pages cannot make noise on their own. This works out well here, because the first sound plays when you press Start. Your sound on or off choice is saved in `localStorage`, like your best score.
+
 ## Experiments to try
 
 Change one value in a text editor, save, then refresh the browser.
@@ -194,6 +226,7 @@ Change one value in a text editor, save, then refresh the browser.
 | `fallSpeed += 12 * dt` | `fallSpeed += 30 * dt` | The game gets hard much sooner |
 | `26 + Math.random() * 30` | `50 + Math.random() * 40` | Bigger crates that are harder to dodge |
 | `COIN_POINTS = 50` | `COIN_POINTS = 200` | Coins matter more than surviving |
+| `playTone(300, 60, 0.6, 'sawtooth', 0.2)` | `playTone(60, 300, 0.6, 'sawtooth', 0.2)` | The game-over sound rises instead of falling |
 
 `fallSpeed = 160` appears twice. Change the one inside `start()`, because it is the one used when a round begins.
 
@@ -208,6 +241,7 @@ Change one value in a text editor, save, then refresh the browser.
 | Function | A named piece of code that can be run when needed |
 | Game loop | The repeating cycle of input, update and render |
 | Hitbox | The invisible shape used to detect a collision |
+| Oscillator | A sound maker that produces a steady tone |
 | Pixel | One dot of the picture; used here to measure distance |
 | Spawn | To create a new object during play |
 | State | What is true in the game right now |
