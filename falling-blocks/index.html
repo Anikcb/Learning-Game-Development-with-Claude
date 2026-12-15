@@ -97,8 +97,8 @@ const stars = Array.from({ length: 50 }, () => ({
 const held = { left: false, right: false };
 
 addEventListener('keydown', e => {
-  if (e.key === 'ArrowLeft' || e.key === 'a') held.left = true;
-  if (e.key === 'ArrowRight' || e.key === 'd') held.right = true;
+  if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') held.left = true;
+  if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') held.right = true;
   if (e.key === ' ' || e.key === 'Enter') {
     if (state !== 'playing') start();
     e.preventDefault();               // stop Space from scrolling the page
@@ -106,8 +106,8 @@ addEventListener('keydown', e => {
   if (e.key.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => {
-  if (e.key === 'ArrowLeft' || e.key === 'a') held.left = false;
-  if (e.key === 'ArrowRight' || e.key === 'd') held.right = false;
+  if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') held.left = false;
+  if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') held.right = false;
 });
 
 // On-screen buttons for phones: press = held, release = not held
