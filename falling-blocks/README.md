@@ -2,6 +2,30 @@
 
 Move left and right to dodge the crates falling from the sky, and catch coins for bonus points. Survive as long as you can.
 
+<p>
+  <img src="images/action.png" alt="Crates and a coin falling towards the yellow player late in a round" width="300">
+  <img src="images/coin.png" alt="The player catching a coin, with +50 floating up" width="300">
+</p>
+
+## About the game
+
+| | |
+|---|---|
+| **Type of game** | Arcade dodging game |
+| **Goal** | Survive as long as you can and beat your best score |
+| **Made with** | HTML and JavaScript |
+| **Difficulty** | Easiest: start here |
+
+**Features**
+
+- Crates that fall faster and more often the longer you last
+- Spinning coins worth 50 points, which tempt you into danger
+- A best score that is saved in your browser
+- Sound effects, with a mute button
+- Keyboard controls, and on-screen buttons for phones
+
+## About this guide
+
 This guide explains how the game works and how its code works. It assumes you have never made a game.
 
 ## Play

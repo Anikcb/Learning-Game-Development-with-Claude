@@ -2,6 +2,32 @@
 
 Space is full of hungry sea creatures. Fly your small ship through ten waves of them and defeat the jelly queen twice to win.
 
+<p>
+  <img src="images/wave-9.png" alt="Wave 9: jellies, squid and a puffer attacking the ship" width="300">
+  <img src="images/queen.png" alt="The angry jelly queen on wave 5, surrounded by bullets" width="300">
+</p>
+
+## About the game
+
+| | |
+|---|---|
+| **Type of game** | Space shooter |
+| **Goal** | Survive ten waves and defeat the jelly queen twice |
+| **Made with** | HTML and JavaScript |
+| **Difficulty** | Medium to hard |
+
+**Features**
+
+- Ten waves and three kinds of enemy, each with its own behaviour
+- A boss that changes her attacks at half health
+- A weapon with three levels, improved by capsules
+- Three lives, and up to five with extras
+- Explosions, screen shake and a starry sky with depth
+- Sound effects, with a mute button
+- Keyboard, mouse and touch controls
+
+## About this guide
+
 This guide explains how the game works and how its code works. If this is your first game, read the [Falling blocks guide](../falling-blocks/README.md) first. It explains the basics used here: the game loop, `dt`, coordinates and game states.
 
 **New in this game:** shooting, aiming, enemies that behave differently, waves, a boss, safe time after a hit, and a sky with depth.

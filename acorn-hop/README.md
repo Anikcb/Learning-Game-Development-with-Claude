@@ -2,6 +2,36 @@
 
 A squirrel runs and jumps through an autumn forest to reach its tree house. Collect the acorns, and avoid the thorns, the hedgehogs and the gaps. There are three levels.
 
+<p>
+  <img src="images/level-2.png" alt="Level 2: the squirrel jumping between branches above a hedgehog" width="640">
+</p>
+<p>
+  <img src="images/title.png" alt="The title screen, with the squirrel and its tree house" width="315">
+  <img src="images/level-1.png" alt="Level 1: the squirrel jumping over a gap towards two acorns" width="315">
+</p>
+
+## About the game
+
+| | |
+|---|---|
+| **Type of game** | Platformer |
+| **Goal** | Reach the tree house in three levels |
+| **Made with** | Godot 4.8 and GDScript |
+| **Difficulty** | Medium |
+
+**Features**
+
+- Three levels with gaps, branches, thorns and patrolling hedgehogs
+- 30 acorns to collect
+- High jumps and small hops, depending on how long you hold the key
+- Unlimited tries, with a count of your tumbles
+- A camera that follows you, and hills that move with depth
+- Levels you can edit with the mouse, without code
+- Sound effects, with a mute key
+- Keyboard controls
+
+## About this guide
+
 This is the first game here made with **Godot**, a free game engine. This guide explains how to open it, how Godot works, how the code works, and how to build your own levels with the mouse.
 
 ## Open and play

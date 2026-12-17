@@ -2,6 +2,32 @@
 
 A hungry worm crawls around the garden eating strawberries. Each one makes it longer. Reach the burrow in all four gardens without bumping into anything.
 
+<p>
+  <img src="images/garden-2.png" alt="Garden 2: a golden berry has appeared and its ring shows the time left" width="300">
+  <img src="images/garden-4.png" alt="Garden 4: a very long worm, with the burrow open in the middle" width="300">
+</p>
+
+## About the game
+
+| | |
+|---|---|
+| **Type of game** | Grid game where you grow longer |
+| **Goal** | Reach the burrow in all four gardens |
+| **Made with** | HTML and JavaScript |
+| **Difficulty** | Medium |
+
+**Features**
+
+- Four gardens with different rock layouts
+- Golden berries that vanish after 7 seconds
+- A burrow that opens after 8 strawberries: leave safely, or stay for more points
+- A worm that speeds up as it eats
+- Three lives, and a saved best score
+- Sound effects, with a mute button
+- Keyboard and swipe controls
+
+## About this guide
+
 This guide explains how the game works and how its code works. If this is your first game, read the [Falling blocks guide](../falling-blocks/README.md) first. It explains the basics used here: the game loop, `dt`, coordinates and game states.
 
 **New in this game:** moving on a grid, moving in timed steps, using a list as a body, remembering key presses, and smooth animation between squares.

@@ -2,6 +2,31 @@
 
 A penguin bounces a snowball to smash ice blocks and free the fish frozen inside. Clear all four levels to win.
 
+<p>
+  <img src="images/level-2.png" alt="Level 2: a freed pink fish falling while the penguin bounces the snowball" width="300">
+  <img src="images/level-4.png" alt="Level 4: three snowballs in play and a wide orange plank" width="300">
+</p>
+
+## About the game
+
+| | |
+|---|---|
+| **Type of game** | Brick breaker |
+| **Goal** | Smash all the ice in four levels |
+| **Made with** | HTML and JavaScript |
+| **Difficulty** | Easy to medium |
+
+**Features**
+
+- Four levels, with light ice and tougher dark ice
+- Aim by choosing where the snowball lands on the plank
+- Three power-ups frozen in the ice: a wider plank, extra snowballs and an extra life
+- Three lives, and a saved best score
+- Sound effects, with a mute button
+- Keyboard, mouse and touch controls
+
+## About this guide
+
 This guide explains how the game works and how its code works. If this is your first game, read the [Falling blocks guide](../falling-blocks/README.md) first. It explains the basics used here: the game loop, `dt`, coordinates and game states.
 
 **New in this game:** bouncing a ball, aiming, circle collisions, levels made from text, lives and power-ups.
